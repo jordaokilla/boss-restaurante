@@ -67,8 +67,13 @@ export function Sala({ eu }: { eu: Eu }) {
       setErro(mensagem(err));
     }
   }, []);
+  // A aplicação guarda a sala em memória quando se vai a uma mesa, e este efeito volta a correr quando se regressa:
+  // limpa a mesa que estava «a abrir» (senão as mesas ficavam desligadas e o clique não fazia nada) e relê a sala.
   useEffect(() => {
-    const t = setTimeout(carregar, 0);
+    const t = setTimeout(() => {
+      setAAbrir(null);
+      void carregar();
+    }, 0);
     return () => clearTimeout(t);
   }, [carregar]);
   useAoVivo(eu.company_id, carregar);
