@@ -70,6 +70,8 @@ function Mesas({ eu }: { eu: Eu }) {
   const [nova, setNova] = useState<Record<string, { nome: string; lugares: string }>>({});
   const [qr, setQr] = useState<MesaRow | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // A mesa que se está a corrigir (o número ou os lugares). O código do QR não muda: os QR já impressos continuam a servir.
+  const [editar, setEditar] = useState<{ id: string; nome: string; lugares: string } | null>(null);
 
   const carregar = useCallback(async () => {
     const [a, m] = await Promise.all([tabela("areas").select("*").order("ordem").order("nome"), tabela("mesas").select("*").order("ordem").order("nome")]);
@@ -89,6 +91,7 @@ function Mesas({ eu }: { eu: Eu }) {
     setOcupado(false);
     if (error) setErro(/duplicate|unique/i.test(mensagem(error)) ? "Já existe uma com esse nome." : mensagem(error));
     else await carregar();
+    return !error;
   }
 
   if (!areas) return erro ? <Erro texto={erro} /> : <Carregar />;
@@ -113,11 +116,37 @@ function Mesas({ eu }: { eu: Eu }) {
             </div>
             {lista.length === 0 ? <p className="mt-2 text-sm text-muted">Sem mesas.</p> : (
               <ul className="mt-3 divide-y divide-divider">
-                {lista.map((m) => (
+                {lista.map((m) => editar?.id === m.id ? (
+                  <li key={m.id} className="py-2.5">
+                    <form
+                      className="flex flex-wrap items-end gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const nome = editar.nome.trim();
+                        if (!nome) return;
+                        correr(() => tabela("mesas").update({ nome, lugares: Math.min(Math.max(Number.parseInt(editar.lugares, 10) || m.lugares, 1), 99) }).eq("id", m.id))
+                          .then((feito) => { if (feito) setEditar(null); });
+                      }}
+                    >
+                      <div className="w-28">
+                        <label className="field-label" htmlFor={`e-nome-${m.id}`}>Mesa</label>
+                        <input id={`e-nome-${m.id}`} className="field" value={editar.nome} onChange={(e) => setEditar({ ...editar, nome: e.target.value })} maxLength={12} autoFocus />
+                      </div>
+                      <div className="w-24">
+                        <label className="field-label" htmlFor={`e-lug-${m.id}`}>Lugares</label>
+                        <input id={`e-lug-${m.id}`} className="field" type="number" min={1} max={99} value={editar.lugares} onChange={(e) => setEditar({ ...editar, lugares: e.target.value })} />
+                      </div>
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={ocupado || !editar.nome.trim()}>Guardar</button>
+                      <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => { setEditar(null); setErro(null); }}>Cancelar</button>
+                    </form>
+                    <p className="mt-1.5 text-xs text-muted">O código QR desta mesa não muda: o que já está impresso continua a servir.</p>
+                  </li>
+                ) : (
                   <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <span className="text-[15px]"><strong>Mesa {m.nome}</strong> <span className="text-muted">· {m.lugares} lugares{!m.activa && " · desligada"}</span></span>
                     <span className="flex gap-1.5">
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => setQr(m)}>QR</button>
+                      <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => { setErro(null); setEditar({ id: m.id, nome: m.nome, lugares: String(m.lugares) }); }}>Mudar</button>
                       <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => correr(() => tabela("mesas").update({ activa: !m.activa }).eq("id", m.id))}>{m.activa ? "Desligar" : "Ligar"}</button>
                     </span>
                   </li>
