@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 import { lembrarDispositivo } from "@/lib/segundoFactor";
 import { Aviso, inicioDe } from "@/components/Moldura";
 import { SegundoFactor } from "./SegundoFactor";
+import { CampoSenha } from "@/components/CampoSenha";
 
 export function Entrar() {
   const { estado, recarregar, sair } = useSessao();
@@ -94,7 +95,7 @@ export function Entrar() {
         </div>
         <div>
           <label className="field-label" htmlFor="e-senha">Palavra-passe</label>
-          <input id="e-senha" className="field" type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} required />
+          <CampoSenha id="e-senha" value={senha} onChange={setSenha} required />
         </div>
         {erro && <p className="text-sm font-medium text-danger" role="alert">{erro}</p>}
         <button type="submit" className="btn btn-primary w-full" disabled={ocupado || estado.fase === "a_carregar"}>
