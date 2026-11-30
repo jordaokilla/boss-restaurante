@@ -4,6 +4,7 @@ import "./globals.css";
 import Script from "next/script";
 import { Providers } from "@/components/Providers";
 import { ServiceWorker } from "@/components/ServiceWorker";
+import { ProgressierUtilizador } from "@/components/ProgressierUtilizador";
 import { PROGRESSIER } from "@/lib/config";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
@@ -33,7 +34,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="pt-AO" className={`${inter.variable} ${jakarta.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
-        <Providers>{children}</Providers>
+        <Providers>
+          {children}
+          <ProgressierUtilizador />
+        </Providers>
         <ServiceWorker />
         {PROGRESSIER && <Script src={PROGRESSIER.script} strategy="afterInteractive" />}
       </body>
