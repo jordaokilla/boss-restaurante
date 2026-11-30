@@ -1,6 +1,6 @@
 "use client";
 import { supabase, supabasePublico } from "./supabase";
-import type { Caixa, Casa, Categoria, EstadoCaixa, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, Sala, Talao } from "./tipos";
+import type { Caixa, Casa, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, Sala, Talao } from "./tipos";
 
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
 export function mensagem(err: unknown): string {
@@ -71,6 +71,15 @@ export const api = {
   equipa: () => rpc<{ user_id: string; nome: string; email: string; gere_empresa: boolean; papel: string | null; activo: boolean; casas?: Casa[] }[]>("equipa_lista"),
   produtosBoss: (texto?: string) =>
     rpc<{ product_id: string; nome: string; categoria: string | null; foto: string | null; preco: number }[]>("produtos_boss", { p_texto: texto ?? null }),
+  /** Reservas de mesa: as de um dia (por omissão, hoje), marcar ou mudar, faltou/cancelada e sentar (abre a mesa). */
+  reservas: (dia?: string) => rpc<{ dia: string; reservas: Reserva[] }>("reservas", { p_dia: dia ?? null }),
+  reservaGuardar: (r: { id?: string | null; nome: string; telefone: string; pessoas: number; quando: string; mesa: string | null; nota: string; duracao?: number }) =>
+    rpc<Reserva>("reserva_guardar", {
+      p_nome: r.nome, p_telefone: r.telefone, p_pessoas: r.pessoas, p_quando: r.quando, p_mesa: r.mesa,
+      p_nota: r.nota, p_duracao: r.duracao ?? 120, p_reserva: r.id ?? null,
+    }),
+  reservaEstado: (id: string, estado: "cancelada" | "faltou") => rpc<Reserva>("reserva_estado", { p_reserva: id, p_estado: estado }),
+  reservaSentar: (id: string, mesa?: string | null) => rpc<string>("reserva_sentar", { p_reserva: id, p_mesa: mesa ?? null }),
   /** A caixa (gaveta do dinheiro) da casa: abrir com o fundo, saídas, fecho com a contagem às cegas. */
   caixa: () => rpc<EstadoCaixa>("caixa"),
   caixaAbrir: (fundo: number) => rpc<EstadoCaixa>("caixa_abrir", { p_fundo: fundo }),
