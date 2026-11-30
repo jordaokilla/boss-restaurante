@@ -187,3 +187,19 @@ export interface Caixa {
 }
 
 export interface EstadoCaixa { gere: boolean; aberta: Caixa | null; ultima: Caixa | null }
+
+/** Uma reserva de mesa. `aviso` diz quando as pessoas não cabem nos lugares da mesa escolhida. */
+export interface Reserva {
+  id: string;
+  nome: string;
+  telefone: string | null;
+  pessoas: number;
+  quando: string;
+  duracao: number;
+  nota: string | null;
+  estado: "marcada" | "sentada" | "cancelada" | "faltou";
+  pedido_id: string | null;
+  mesa: { id: string; nome: string; lugares: number } | null;
+  criado_por: string | null;
+  aviso: string | null;
+}

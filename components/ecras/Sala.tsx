@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { BellRing, Plus } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { useAgora, useAoVivo } from "@/lib/aoVivo";
-import { ha, kz, nomeDoPedido } from "@/lib/formato";
-import type { Eu, MesaSala, PedidoResumo, Sala as SalaT } from "@/lib/tipos";
+import { ha, hora, kz, nomeDoPedido } from "@/lib/formato";
+import type { Eu, MesaSala, PedidoResumo, Reserva, Sala as SalaT } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 
 function avisos(p: PedidoResumo): string[] {
@@ -16,7 +16,16 @@ function avisos(p: PedidoResumo): string[] {
   return a;
 }
 
-function CartaoMesa({ mesa, agora, onAbrir, ocupado }: { mesa: MesaSala; agora: number; onAbrir: () => void; ocupado: boolean }) {
+/** A próxima reserva marcada de uma mesa: a que já devia ter chegado (até 30 minutos) ou a que chega nas próximas 3 horas. */
+function reservaDaMesa(mesa: string, reservas: Reserva[], agora: number): Reserva | undefined {
+  return reservas.find((r) => {
+    if (r.estado !== "marcada" || r.mesa?.id !== mesa) return false;
+    const t = new Date(r.quando).getTime();
+    return t >= agora - 30 * 60000 && t <= agora + 3 * 3600000;
+  });
+}
+
+function CartaoMesa({ mesa, agora, onAbrir, ocupado, reserva }: { mesa: MesaSala; agora: number; onAbrir: () => void; ocupado: boolean; reserva?: Reserva }) {
   const p = mesa.pedido;
   const conta = p?.estado === "conta_pedida";
   const alerta = p ? avisos(p) : [];
@@ -37,7 +46,14 @@ function CartaoMesa({ mesa, agora, onAbrir, ocupado }: { mesa: MesaSala; agora: 
       )}
       <span className="font-display text-xl leading-none font-bold">{mesa.nome}</span>
       {!p ? (
-        <span className="text-xs leading-tight text-muted">Livre<span className="block">{mesa.lugares} lugares</span></span>
+        reserva ? (
+          <span className="text-xs leading-tight">
+            <span className="block font-bold text-accent-text">Reserva {hora(reserva.quando)}</span>
+            <span className="block truncate text-muted">{reserva.nome} · {reserva.pessoas} p.</span>
+          </span>
+        ) : (
+          <span className="text-xs leading-tight text-muted">Livre<span className="block">{mesa.lugares} lugares</span></span>
+        )
       ) : (
         <span className="space-y-0.5">
           {alerta.length > 0 && <span className={`block text-xs font-bold ${conta ? "text-accent" : "text-danger"}`}>{alerta.join(" · ")}</span>}
@@ -58,6 +74,7 @@ export function Sala({ eu }: { eu: Eu }) {
   const [erro, setErro] = useState<string | null>(null);
   const [area, setArea] = useState<string | null>(null);
   const [aAbrir, setAAbrir] = useState<string | null>(null);
+  const [reservas, setReservas] = useState<Reserva[]>([]);
 
   const carregar = useCallback(async () => {
     try {
@@ -66,6 +83,8 @@ export function Sala({ eu }: { eu: Eu }) {
     } catch (err) {
       setErro(mensagem(err));
     }
+    // As reservas de hoje só marcam as mesas: se falharem, a sala continua a servir.
+    api.reservas().then((r) => setReservas(r.reservas)).catch(() => {});
   }, []);
   // A aplicação guarda a sala em memória quando se vai a uma mesa, e este efeito volta a correr quando se regressa:
   // limpa a mesa que estava «a abrir» (senão as mesas ficavam desligadas e o clique não fazia nada) e relê a sala.
@@ -158,6 +177,7 @@ export function Sala({ eu }: { eu: Eu }) {
                 mesa={m}
                 agora={agora}
                 ocupado={aAbrir !== null}
+                reserva={m.pedido ? undefined : reservaDaMesa(m.id, reservas, agora)}
                 onAbrir={() => (m.pedido ? router.push(`/mesa?p=${m.pedido.id}`) : abrir(() => api.abrirMesa(m.id), m.id))}
               />
             ))}
