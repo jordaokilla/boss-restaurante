@@ -19,3 +19,18 @@ export const BASE_DE_TESTES = SUPABASE_URL !== BOSS_URL;
  * este endereço, seja qual for o domínio de onde o gerente os imprimiu. Na base de testes usa-se o do navegador.
  */
 export const ENDERECO_PUBLICO = BASE_DE_TESTES ? null : "https://rest.boss.ao";
+
+/**
+ * Progressier (notificações push e instalação da aplicação). Vazio = a aplicação usa o manifesto e o service worker
+ * próprios (`/manifest.webmanifest`, `/progressier.js`). Com o código da aplicação no painel do Progressier
+ * (variável NEXT_PUBLIC_PROGRESSIER_ID na Vercel), o manifesto e o script passam a ser os dele — só pode haver um
+ * manifesto — e o service worker importa o dele. Conferir os endereços abaixo com o código que o painel dá.
+ */
+export const PROGRESSIER_ID = process.env.NEXT_PUBLIC_PROGRESSIER_ID?.trim() || null;
+export const PROGRESSIER = PROGRESSIER_ID
+  ? {
+      manifesto: `https://progressier.app/${PROGRESSIER_ID}/progressier.json`,
+      script: `https://progressier.app/${PROGRESSIER_ID}/script.js`,
+      sw: `https://progressier.app/${PROGRESSIER_ID}/sw.js`,
+    }
+  : null;

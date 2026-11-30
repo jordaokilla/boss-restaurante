@@ -67,3 +67,15 @@ URL=https://<projecto>.supabase.co CHAVE=<chave publicável> SENHA=<senha de tes
 `03_repor.sql` limpa o restaurante e as facturas para repetir as provas do princípio.
 
 A réplica não tem os gatilhos reais do BOSS (numeração, hash, stock, AGT). Esses só se confirmam com a migração aplicada num ambiente com o BOSS completo.
+
+## Aplicação instalável (PWA) e Progressier
+
+A aplicação instala-se no telemóvel e no computador («Adicionar ao ecrã principal» / «Instalar»): manifesto em
+`public/manifest.webmanifest`, ícones `public/icone-*.png`, service worker em `/progressier.js`
+(`app/progressier.js/route.ts`, registado por `components/ServiceWorker.tsx`). Sem rede, mostra `public/offline.html`;
+nada do restaurante fica guardado no aparelho.
+
+Para ligar o Progressier (notificações push): criar a aplicação no painel do Progressier com o domínio rest.boss.ao,
+pôr o código dela na variável `NEXT_PUBLIC_PROGRESSIER_ID` da Vercel (produção) e publicar de novo. A aplicação passa
+a usar o manifesto e o script do Progressier (só pode haver um manifesto) e o `/progressier.js` importa o service worker
+dele. Antes, confirmar que os endereços em `lib/config.ts` (`PROGRESSIER`) são os do código que o painel dá.

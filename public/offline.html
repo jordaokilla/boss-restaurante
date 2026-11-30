@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-AO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sem ligação · BOSS Restaurante</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px;
+         font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f4f3ef; color: #1c1917; }
+  .card { max-width: 360px; width: 100%; background: #fff; border: 1px solid #e7e5e4; border-radius: 16px; padding: 24px; text-align: center; }
+  img { width: 56px; height: 56px; border-radius: 12px; }
+  h1 { font-size: 20px; margin: 14px 0 6px; }
+  p { font-size: 15px; color: #78716c; margin: 0 0 18px; line-height: 1.45; }
+  button { min-height: 48px; width: 100%; border: 0; border-radius: 12px; background: #f59e0b; color: #1c1917; font-size: 15px; font-weight: 700; cursor: pointer; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #1c1917; color: #fafaf9; } .card { background: #292524; border-color: #44403c; } p { color: #a8a29e; }
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <img src="/icone-192.png" alt="BOSS">
+    <h1>Sem ligação à internet</h1>
+    <p>O restaurante precisa de internet para mostrar as mesas, os pedidos e as contas. Verifique o Wi-Fi ou os dados móveis e tente de novo.</p>
+    <button type="button" onclick="location.reload()">Tentar de novo</button>
+  </div>
+</body>
+</html>
