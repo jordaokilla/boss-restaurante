@@ -3,8 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
-import { LogOut } from "lucide-react";
-import { BASE_DE_TESTES, PLANOS_DO_BOSS } from "@/lib/config";
+import { LayoutGrid, LogOut } from "lucide-react";
+import { BASE_DE_TESTES, PAINEL_DO_BOSS, PLANOS_DO_BOSS } from "@/lib/config";
 import { PAPEL } from "@/lib/formato";
 import { useSessao } from "@/lib/sessao";
 import { podeMudarDeCasa, precisaEscolherCasa, semEstabelecimento } from "@/lib/casas";
@@ -167,6 +167,10 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
           </Link>
           <span className="flex shrink-0 items-center gap-1">
             {podeMudarDeCasa(eu) && <BotaoCasa eu={eu} />}
+            <a href={PAINEL_DO_BOSS} className="btn btn-ghost btn-sm shrink-0" aria-label="Ir para o BOSS">
+              <LayoutGrid size={15} aria-hidden />
+              <span className="hidden sm:inline">BOSS</span>
+            </a>
             <button type="button" onClick={sair} className="btn btn-ghost btn-sm shrink-0" aria-label="Sair da conta">
               <LogOut size={15} aria-hidden />
               <span className="hidden sm:inline">Sair</span>
