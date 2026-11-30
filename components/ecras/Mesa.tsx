@@ -342,6 +342,11 @@ export function Mesa({ eu }: { eu: Eu }) {
   );
 }
 
+/**
+ * Um ecrã novo por pedido: a aplicação guarda as páginas por onde se passou com o estado delas, e sem a chave a conta
+ * de outra mesa abria com o resultado da anterior («Conta fechada») em vez do pagamento.
+ */
 export function PaginaMesa() {
-  return <Moldura papeis={["gerente", "empregado"]}>{(eu) => <Mesa eu={eu} />}</Moldura>;
+  const chave = useSearchParams().get("p") ?? "";
+  return <Moldura papeis={["gerente", "empregado"]}>{(eu) => <Mesa key={chave} eu={eu} />}</Moldura>;
 }

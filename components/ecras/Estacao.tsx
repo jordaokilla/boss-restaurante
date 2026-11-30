@@ -145,6 +145,11 @@ export function Estacao({ eu }: { eu: Eu }) {
   );
 }
 
+/**
+ * Um ecrã novo por pedido: a aplicação guarda as páginas por onde se passou com o estado delas, e sem a chave a conta
+ * de outra mesa abria com o resultado da anterior («Conta fechada») em vez do pagamento.
+ */
 export function PaginaEstacao() {
-  return <Moldura papeis={["gerente", "empregado", "cozinha", "bar"]}>{(eu) => <Estacao eu={eu} />}</Moldura>;
+  const chave = useSearchParams().get("id") ?? "";
+  return <Moldura papeis={["gerente", "empregado", "cozinha", "bar"]}>{(eu) => <Estacao key={chave} eu={eu} />}</Moldura>;
 }
