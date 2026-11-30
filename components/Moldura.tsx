@@ -76,7 +76,8 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
   const escolherCasa = estado.fase === "pronto" && !semCasa && precisaEscolherCasa(estado.eu);
   const porConfigurar = estado.fase === "pronto" && !escolherCasa && !estado.eu.activo && estado.eu.gere_empresa;
   useEffect(() => {
-    if (semSessao) router.replace("/entrar");
+    // Sem sessão (por exemplo, ao tocar num aviso no telemóvel): depois de entrar volta a este ecrã, e não à sala.
+    if (semSessao) router.replace(`/entrar?voltar=${encodeURIComponent(window.location.pathname + window.location.search)}`);
     else if (porConfigurar) router.replace("/configurar");
   }, [semSessao, porConfigurar, router]);
 

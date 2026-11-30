@@ -26,9 +26,14 @@ export function Entrar() {
   };
 
   const destino = estado.fase === "pronto" ? (estado.eu.activo ? inicioDe(estado.eu) : "/sala") : null;
+  const activo = estado.fase === "pronto" && estado.eu.activo;
   useEffect(() => {
-    if (destino) router.replace(destino);
-  }, [destino, router]);
+    if (!destino) return;
+    // Veio de um ecrã (um aviso que abre a mesa 5): volta a ele. Só caminhos desta aplicação.
+    const voltar = new URLSearchParams(window.location.search).get("voltar");
+    const seguro = voltar && voltar.startsWith("/") && !voltar.startsWith("//") && !voltar.startsWith("/entrar") ? voltar : null;
+    router.replace(activo && seguro ? seguro : destino);
+  }, [destino, activo, router]);
 
   if (estado.fase === "codigo") {
     const userId = estado.userId;
