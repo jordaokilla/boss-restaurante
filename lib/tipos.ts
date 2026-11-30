@@ -162,3 +162,28 @@ export interface EstadoPublico {
 
 /** Resposta ao código da visita: a chave que o telemóvel guarda, ou porque não entrou. */
 export type EntradaPublica = { ok: true; chave: string | null } | { ok: false; motivo: "fechada" | "errado" | "bloqueado" };
+
+/** Uma saída de dinheiro da gaveta, com o motivo. */
+export interface SaidaCaixa { id: string; valor: number; motivo: string; quando: string; por: string | null }
+
+/**
+ * Uma caixa (abertura com fundo até ao fecho com a contagem). Numa caixa aberta, `esperado` e `numerario` só vêm
+ * para quem gere: quem fecha conta o dinheiro às cegas. Numa caixa fechada vêm sempre, com a `diferenca`.
+ */
+export interface Caixa {
+  id: string;
+  fundo: number;
+  aberta_em: string;
+  aberta_por: string | null;
+  fechada_em: string | null;
+  fechada_por: string | null;
+  saidas: SaidaCaixa[];
+  saidas_total: number;
+  contado: number | null;
+  nota: string | null;
+  numerario?: number;
+  esperado?: number;
+  diferenca?: number;
+}
+
+export interface EstadoCaixa { gere: boolean; aberta: Caixa | null; ultima: Caixa | null }

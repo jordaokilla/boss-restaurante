@@ -12,6 +12,8 @@ import { useSessao } from "@/lib/sessao";
 import type { Estacao, Eu, Forma, Papel } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
+import { Diferenca, quando, ResumoFecho } from "@/components/ecras/Caixa";
+import type { Caixa } from "@/lib/tipos";
 
 const SEPARADORES = [
   { id: "mesas", nome: "Mesas" },
@@ -591,6 +593,52 @@ function Desligar() {
 
 // ---------------------------------------------------------- Fecho do dia
 
+/** Os fechos de caixa anteriores (só quem gere): quem fechou, quando e a diferença. */
+function FechosDeCaixa() {
+  const [fechos, setFechos] = useState<Caixa[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [aberto, setAberto] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    api.caixaFechos(30).then((f) => vivo && setFechos(f)).catch((err) => vivo && setErro(mensagem(err)));
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  return (
+    <section className="space-y-2">
+      <h2 className="font-display text-base font-bold">Fechos de caixa</h2>
+      <Erro texto={erro} />
+      {!fechos ? (!erro && <Carregar texto="A carregar os fechos…" />) : fechos.length === 0 ? (
+        <p className="text-sm text-muted">Ainda não há fechos de caixa. A caixa abre-se e fecha-se no separador «Caixa».</p>
+      ) : (
+        <ul className="card divide-y divide-divider px-4">
+          {fechos.map((c) => (
+            <li key={c.id} className="py-3">
+              <button type="button" className="flex w-full items-start justify-between gap-3 text-left" aria-expanded={aberto === c.id} onClick={() => setAberto(aberto === c.id ? null : c.id)}>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-semibold">{quando(c.fechada_em)}</span>
+                  <span className="block truncate text-xs text-muted">{c.fechada_por ?? "—"}{c.nota ? ` · «${c.nota}»` : ""}</span>
+                </span>
+                <Diferenca valor={c.diferenca ?? 0} />
+              </button>
+              {aberto === c.id && (
+                <div className="mt-2 border-t border-divider">
+                  <ResumoFecho c={c} />
+                  <p className="pb-1 text-xs text-muted">
+                    Aberta {quando(c.aberta_em)}{c.aberta_por ? ` por ${c.aberta_por}` : ""}.
+                    {c.saidas.length > 0 && ` Saídas: ${c.saidas.map((s) => `${s.motivo} (${kz(s.valor)})`).join(", ")}.`}
+                  </p>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Fecho() {
   const [dia, setDia] = useState("");
   const [dados, setDados] = useState<Awaited<ReturnType<typeof api.fechoDoDia>> | null>(null);
@@ -625,6 +673,7 @@ function Fecho() {
         ))}
       </ul>
       <p className="text-sm text-muted">{dados.anulacoes === 0 ? "Sem artigos anulados neste dia." : dados.anulacoes === 1 ? "1 artigo anulado neste dia." : `${dados.anulacoes} artigos anulados neste dia.`}{dados.divididas === 1 ? " 1 conta foi dividida." : dados.divididas > 1 ? ` ${dados.divididas} contas foram divididas.` : ""}{dados.separadas === 1 ? " 1 conta teve facturas separadas." : dados.separadas > 1 ? ` ${dados.separadas} contas tiveram facturas separadas.` : ""} As facturas estão no BOSS, em Facturas.</p>
+      <FechosDeCaixa />
     </div>
   );
 }

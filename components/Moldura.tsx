@@ -45,6 +45,7 @@ function Navegacao({ eu }: { eu: Eu }) {
   for (const e of eu.estacoes) {
     if (sala || eu.papel === e.tipo) itens.push({ href: `/estacao?id=${e.id}`, nome: e.nome, activo: caminho === "/estacao" && estacaoActual === e.id });
   }
+  if (sala) itens.push({ href: "/caixa", nome: "Caixa", activo: caminho === "/caixa" });
   if (eu.papel === "gerente") itens.push({ href: "/gestao", nome: "Gestão", activo: caminho.startsWith("/gestao") });
   if (itens.length < 2) return null;
   return (

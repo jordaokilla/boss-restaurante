@@ -1,6 +1,6 @@
 "use client";
 import { supabase, supabasePublico } from "./supabase";
-import type { Casa, Categoria, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, Sala, Talao } from "./tipos";
+import type { Caixa, Casa, Categoria, EstadoCaixa, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, Sala, Talao } from "./tipos";
 
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
 export function mensagem(err: unknown): string {
@@ -71,6 +71,12 @@ export const api = {
   equipa: () => rpc<{ user_id: string; nome: string; email: string; gere_empresa: boolean; papel: string | null; activo: boolean; casas?: Casa[] }[]>("equipa_lista"),
   produtosBoss: (texto?: string) =>
     rpc<{ product_id: string; nome: string; categoria: string | null; foto: string | null; preco: number }[]>("produtos_boss", { p_texto: texto ?? null }),
+  /** A caixa (gaveta do dinheiro) da casa: abrir com o fundo, saídas, fecho com a contagem às cegas. */
+  caixa: () => rpc<EstadoCaixa>("caixa"),
+  caixaAbrir: (fundo: number) => rpc<EstadoCaixa>("caixa_abrir", { p_fundo: fundo }),
+  caixaSaida: (valor: number, motivo: string) => rpc<EstadoCaixa>("caixa_saida", { p_valor: valor, p_motivo: motivo }),
+  caixaFechar: (contado: number, nota?: string) => rpc<Caixa>("caixa_fechar", { p_contado: contado, p_nota: nota?.trim() || null }),
+  caixaFechos: (limite = 30) => rpc<Caixa[]>("caixa_fechos", { p_limite: limite }),
   fechoDoDia: (dia?: string) =>
     rpc<{ dia: string; contas: number; facturas: number; total: number; divididas: number; separadas: number; por_forma: Partial<Record<Forma, number>>; anulacoes: number }>("fecho_do_dia", { p_dia: dia ?? null }),
 };
