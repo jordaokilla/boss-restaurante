@@ -1,6 +1,6 @@
 "use client";
 import { supabase, supabasePublico } from "./supabase";
-import type { Caixa, Casa, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, Sala, Talao } from "./tipos";
+import type { Caixa, Casa, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, Sala, Talao } from "./tipos";
 
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
 export function mensagem(err: unknown): string {
@@ -87,7 +87,15 @@ export const api = {
   caixaFechar: (contado: number, nota?: string) => rpc<Caixa>("caixa_fechar", { p_contado: contado, p_nota: nota?.trim() || null }),
   caixaFechos: (limite = 30) => rpc<Caixa[]>("caixa_fechos", { p_limite: limite }),
   fechoDoDia: (dia?: string) =>
-    rpc<{ dia: string; contas: number; facturas: number; total: number; divididas: number; separadas: number; por_forma: Partial<Record<Forma, number>>; anulacoes: number }>("fecho_do_dia", { p_dia: dia ?? null }),
+    rpc<{ dia: string; contas: number; facturas: number; total: number; divididas: number; separadas: number; por_forma: Partial<Record<Forma, number>>; conta_quarto?: { contas: number; total: number }; anulacoes: number }>("fecho_do_dia", { p_dia: dia ?? null }),
+  /**
+   * Conta do quarto (empresa com o BOSS Hotel no mesmo estabelecimento): os quartos com hóspede em casa (só o número e o
+   * apelido); fechar a conta pondo-a no quarto (sem factura: factura-a o hotel no check-out); desfazer um engano (gerente).
+   */
+  quartosHospedados: () => rpc<QuartoHospedado[]>("quartos_hospedados"),
+  contaParaQuarto: (pedido: string, reserva: string) => rpc<{ quarto: string; hospede: string; total: number; fechado: boolean }>("conta_para_quarto", { p_pedido: pedido, p_reserva: reserva }),
+  contaDoQuartoDesfazer: (pedido: string) => rpc<unknown>("conta_do_quarto_desfazer", { p_pedido: pedido }),
+  contaQuartoDe: (pedido: string) => rpc<{ quarto: string; hospede: string; total: number; criado_em: string } | null>("conta_quarto_de", { p_pedido: pedido }),
 };
 
 export const publico = {
