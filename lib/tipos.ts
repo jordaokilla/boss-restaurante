@@ -203,3 +203,6 @@ export interface Reserva {
   criado_por: string | null;
   aviso: string | null;
 }
+
+/** Um quarto do BOSS Hotel com hóspede em casa, para «pôr na conta do quarto» (só o número e o apelido). */
+export interface QuartoHospedado { reserva_id: string; quarto: string; hospede: string; saida: string }

@@ -2,12 +2,12 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, Minus, Plus } from "lucide-react";
+import { ArrowLeft, BedDouble, CheckCircle2, Minus, Plus } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { BASE_DE_TESTES } from "@/lib/config";
 import { supabase } from "@/lib/supabase";
 import { FORMA, kz, nomeDoPedido, quantidade } from "@/lib/formato";
-import type { Conta as ContaT, Escolha, Eu, Factura, FacturaDoPedido, Forma } from "@/lib/tipos";
+import type { Conta as ContaT, Escolha, Eu, Factura, FacturaDoPedido, Forma, QuartoHospedado } from "@/lib/tipos";
 import { MAX_PARTES, MIN_PARTES, escreverValor, repartir, type Parte, type Reparticao } from "@/lib/partes";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
@@ -122,7 +122,7 @@ function Dividir({ partes, contas, onMudar }: { partes: Parte[]; contas: Reparti
   );
 }
 
-type Modo = "uma" | "dividir" | "separadas";
+type Modo = "uma" | "dividir" | "separadas" | "quarto";
 type PorPagar = ContaT["por_pagar"][number];
 
 /** Facturas já emitidas para este pedido, cada uma com o seu talão. */
@@ -195,6 +195,11 @@ export function Conta({ eu }: { eu: Eu }) {
   const [aEscolher, setAEscolher] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [factura, setFactura] = useState<Factura | null>(null);
+  // Conta do quarto (BOSS Hotel no mesmo estabelecimento): os quartos com hóspede, o escolhido e o resultado.
+  const [quartos, setQuartos] = useState<QuartoHospedado[]>([]);
+  const [quarto, setQuarto] = useState<string | null>(null);
+  const [noQuarto, setNoQuarto] = useState<{ quarto: string; hospede: string; total: number } | null>(null);
+  const [foiParaQuarto, setFoiParaQuarto] = useState<{ quarto: string; hospede: string; total: number } | null>(null);
 
   const carregar = useCallback(async () => {
     if (!id) return;
@@ -212,6 +217,22 @@ export function Conta({ eu }: { eu: Eu }) {
     const t = setTimeout(carregar, 0);
     return () => clearTimeout(t);
   }, [carregar]);
+
+  // Os quartos só se pedem com a conta em curso; numa conta fechada sem factura, pergunta-se se foi para um quarto.
+  const estado = conta?.pedido.estado;
+  const semFacturas = (conta?.facturas.length ?? 0) === 0;
+  useEffect(() => {
+    if (!id || !estado) return;
+    let vivo = true;
+    if (estado === "fechado" && semFacturas) {
+      api.contaQuartoDe(id).then((q) => vivo && setFoiParaQuarto(q)).catch(() => {});
+    } else if (estado === "aberto" || estado === "conta_pedida") {
+      api.quartosHospedados().then((q) => vivo && setQuartos(q)).catch(() => vivo && setQuartos([]));
+    }
+    return () => {
+      vivo = false;
+    };
+  }, [id, estado, semFacturas]);
 
   // A parte escolhida: o total calcula-se na base (preços e IVA nunca no aparelho).
   const seleccao: Escolha[] = Object.entries(escolha).filter(([, q]) => q > 0).map(([linha, q]) => ({ linha, quantidade: q }));
@@ -242,6 +263,20 @@ export function Conta({ eu }: { eu: Eu }) {
   }
   if (!conta) return <Carregar />;
   const nome = nomeDoPedido(conta.pedido);
+
+  if (noQuarto) {
+    return (
+      <div className="mx-auto max-w-md">
+        <div className="card p-6 text-center">
+          <BedDouble size={40} className="mx-auto text-success" aria-hidden />
+          <h1 className="h-title mt-3">Na conta do quarto {noQuarto.quarto}</h1>
+          <p className="mt-1 text-[15px] text-muted">{nome} · {kz(noQuarto.total)}{noQuarto.hospede ? ` · ${noQuarto.hospede}` : ""}</p>
+          <p className="mt-3 text-sm text-muted">Não sai factura agora: o hotel factura esta conta no check-out, com a estadia. {conta.pedido.tipo === "mesa" ? "A mesa fica livre." : ""}</p>
+          <Link href="/sala" className="btn btn-primary mt-5 w-full">Voltar à sala</Link>
+        </div>
+      </div>
+    );
+  }
 
   if (factura) {
     return (
@@ -318,7 +353,38 @@ export function Conta({ eu }: { eu: Eu }) {
       )}
 
       {fechado ? (
-        !jaPago && <p className="card p-5 text-[15px] text-muted">{conta.pedido.estado === "fechado" ? "Esta conta já está fechada." : "Este pedido foi anulado."}</p>
+        foiParaQuarto ? (
+          <div className="card space-y-3 p-5">
+            <p className="flex items-center gap-2 text-[15px] font-semibold"><BedDouble size={18} aria-hidden />Foi para a conta do quarto {foiParaQuarto.quarto}</p>
+            <p className="text-sm text-muted">{foiParaQuarto.hospede ? `${foiParaQuarto.hospede} · ` : ""}{kz(foiParaQuarto.total)}. O hotel factura-a no check-out.</p>
+            {eu.papel === "gerente" && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={ocupado}
+                onClick={async () => {
+                  if (!window.confirm(`Devolver esta conta ao restaurante? Sai da conta do quarto ${foiParaQuarto.quarto} e volta a ficar por pagar aqui.`)) return;
+                  setOcupado(true);
+                  setErro(null);
+                  try {
+                    await api.contaDoQuartoDesfazer(id);
+                    setFoiParaQuarto(null);
+                    await carregar();
+                  } catch (err) {
+                    setErro(mensagem(err));
+                  } finally {
+                    setOcupado(false);
+                  }
+                }}
+              >
+                Engano no quarto: devolver ao restaurante
+              </button>
+            )}
+            {erro && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">{erro}</p>}
+          </div>
+        ) : (
+          !jaPago && <p className="card p-5 text-[15px] text-muted">{conta.pedido.estado === "fechado" ? "Esta conta já está fechada." : "Este pedido foi anulado."}</p>
+        )
       ) : (
         <>
           <ul className="card divide-y divide-divider px-4">
@@ -339,6 +405,11 @@ export function Conta({ eu }: { eu: Eu }) {
             <button type="button" className={`tab ${modo === "uma" ? "tab-on" : ""}`} aria-pressed={modo === "uma"} onClick={() => setModo("uma")}>Uma pessoa paga</button>
             <button type="button" className={`tab ${modo === "dividir" ? "tab-on" : ""}`} aria-pressed={modo === "dividir"} onClick={() => setModo("dividir")}>Dividir a conta</button>
             <button type="button" className={`tab ${modo === "separadas" ? "tab-on" : ""}`} aria-pressed={modo === "separadas"} onClick={() => setModo("separadas")}>Facturas separadas</button>
+            {quartos.length > 0 && (
+              <button type="button" className={`tab ${modo === "quarto" ? "tab-on" : ""}`} aria-pressed={modo === "quarto"} onClick={() => setModo("quarto")}>
+                <BedDouble size={15} className="mr-1.5" aria-hidden />Conta do quarto
+              </button>
+            )}
           </div>
 
           {modo === "separadas" && (
@@ -347,6 +418,44 @@ export function Conta({ eu }: { eu: Eu }) {
               : <Separadas linhas={conta.por_pagar} escolha={escolha} onMudar={setEscolha} />
           )}
 
+          {modo === "quarto" ? (
+            <>
+              <fieldset>
+                <legend className="field-label">Quarto do hóspede</legend>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {quartos.map((q) => (
+                    <label key={q.reserva_id} className={`flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-xl border px-2 text-center ${quarto === q.reserva_id ? "border-strong bg-strong text-on-strong" : "border-line bg-surface"}`}>
+                      <input type="radio" name="quarto" className="sr-only" checked={quarto === q.reserva_id} onChange={() => setQuarto(q.reserva_id)} />
+                      <span className="font-display text-lg font-bold">{q.quarto}</span>
+                      <span className="text-xs">{q.hospede}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <p className="text-sm text-muted">Confirme o quarto e o apelido com o hóspede. Não sai factura agora: a conta entra na conta do quarto e o hotel factura-a no check-out, com a estadia.</p>
+              {erro && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">{erro}</p>}
+              <button
+                type="button"
+                className="btn btn-strong w-full"
+                disabled={ocupado || !quarto || conta.total <= 0}
+                onClick={async () => {
+                  setOcupado(true);
+                  setErro(null);
+                  try {
+                    setNoQuarto(await api.contaParaQuarto(id, quarto!));
+                  } catch (err) {
+                    setErro(mensagem(err));
+                    void carregar();
+                  } finally {
+                    setOcupado(false);
+                  }
+                }}
+              >
+                {ocupado ? "A pôr na conta do quarto…" : quarto ? `Pôr na conta do quarto ${quartos.find((q) => q.reserva_id === quarto)?.quarto ?? ""} · ${kz(conta.total)}` : "Escolha o quarto"}
+              </button>
+            </>
+          ) : (
+          <>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAEscolher(true)}>
             {cliente && cliente.id !== conta.cliente?.id ? "Mudar cliente" : modo === "separadas" ? "Factura com NIF para esta pessoa" : "Factura com NIF"}
           </button>
@@ -404,6 +513,8 @@ export function Conta({ eu }: { eu: Eu }) {
               : modo === "separadas" ? (seleccao.length === 0 ? "Escolha o que esta pessoa paga" : totalDaParte === null ? "A calcular…" : `Emitir factura desta pessoa · ${kz(totalDaParte)}`)
               : `Emitir factura · ${kz(conta.total)}`}
           </button>
+          </>
+          )}
         </>
       )}
 

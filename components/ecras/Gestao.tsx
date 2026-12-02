@@ -671,6 +671,12 @@ function Fecho() {
         {(Object.keys(FORMA) as Forma[]).map((f) => (
           <li key={f} className="flex justify-between py-3 text-[15px]"><span>{FORMA[f]}</span><span className="font-semibold">{kz(dados.por_forma[f] ?? 0)}</span></li>
         ))}
+        {(dados.conta_quarto?.contas ?? 0) > 0 && (
+          <li className="flex justify-between py-3 text-[15px]">
+            <span>Conta do quarto <span className="text-sm text-muted">({dados.conta_quarto!.contas === 1 ? "1 conta" : `${dados.conta_quarto!.contas} contas`}; factura o hotel)</span></span>
+            <span className="font-semibold">{kz(dados.conta_quarto!.total)}</span>
+          </li>
+        )}
       </ul>
       <p className="text-sm text-muted">{dados.anulacoes === 0 ? "Sem artigos anulados neste dia." : dados.anulacoes === 1 ? "1 artigo anulado neste dia." : `${dados.anulacoes} artigos anulados neste dia.`}{dados.divididas === 1 ? " 1 conta foi dividida." : dados.divididas > 1 ? ` ${dados.divididas} contas foram divididas.` : ""}{dados.separadas === 1 ? " 1 conta teve facturas separadas." : dados.separadas > 1 ? ` ${dados.separadas} contas tiveram facturas separadas.` : ""} As facturas estão no BOSS, em Facturas.</p>
       <FechosDeCaixa />
