@@ -9,6 +9,7 @@ import { lembrarDispositivo } from "@/lib/segundoFactor";
 import { Aviso, inicioDe } from "@/components/Moldura";
 import { SegundoFactor } from "./SegundoFactor";
 import { CampoSenha } from "@/components/CampoSenha";
+import { BotaoTema } from "@/components/Tema";
 
 export function Entrar() {
   const { estado, recarregar, sair } = useSessao();
@@ -70,6 +71,7 @@ export function Entrar() {
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-10">
+      <div className="fixed top-3 right-3 z-10"><BotaoTema /></div>
       <form
         className="card w-full max-w-sm space-y-5 p-6"
         onSubmit={async (e) => {

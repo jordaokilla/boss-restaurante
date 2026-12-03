@@ -3,6 +3,7 @@ import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import Script from "next/script";
 import { Providers } from "@/components/Providers";
+import { SCRIPT_DO_TEMA } from "@/components/Tema";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { ProgressierUtilizador } from "@/components/ProgressierUtilizador";
 import { PROGRESSIER } from "@/lib/config";
@@ -32,7 +33,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-AO" className={`${inter.variable} ${jakarta.variable} h-full antialiased`}>
+    <html lang="pt-AO" className={`${inter.variable} ${jakarta.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_DO_TEMA }} />
+      </head>
       <body className="flex min-h-full flex-col">
         <Providers>
           {children}

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import { LayoutGrid, LogOut } from "lucide-react";
+import { BotaoTema } from "@/components/Tema";
 import { BASE_DE_TESTES, PAINEL_DO_BOSS, PLANOS_DO_BOSS } from "@/lib/config";
 import { PAPEL } from "@/lib/formato";
 import { useSessao } from "@/lib/sessao";
@@ -173,6 +174,7 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
               <LayoutGrid size={15} aria-hidden />
               <span className="hidden sm:inline">BOSS</span>
             </a>
+            <BotaoTema />
             <button type="button" onClick={sair} className="btn btn-ghost btn-sm shrink-0" aria-label="Sair da conta">
               <LogOut size={15} aria-hidden />
               <span className="hidden sm:inline">Sair</span>

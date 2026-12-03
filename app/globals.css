@@ -21,8 +21,9 @@
   --on-strong: 0 0% 100%;
 }
 
+/* Escuro: o do aparelho, a não ser que a pessoa tenha escolhido o claro no botão do tema (data-tema no <html>). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-tema="claro"]) {
     --bg: 24 9% 10%;
     --surface: 12 6% 15%;
     --ink: 60 9% 97%;
@@ -41,6 +42,26 @@
     --strong: 60 9% 97%;
     --on-strong: 24 9% 10%;
   }
+}
+
+:root[data-tema="escuro"] {
+  --bg: 24 9% 10%;
+  --surface: 12 6% 15%;
+  --ink: 60 9% 97%;
+  --muted: 60 9% 72%;
+  --line: 24 5% 25%;
+  --divider: 24 5% 20%;
+  --accent: 43 96% 56%;
+  --accent-hover: 43 96% 62%;
+  --accent-soft: 25 83% 14%;
+  --accent-text: 47 95% 53%;
+  --on-accent: 20 91% 14%;
+  --danger: 0 84% 66%;
+  --danger-soft: 0 60% 16%;
+  --success: 142 70% 55%;
+  --success-soft: 150 40% 14%;
+  --strong: 60 9% 97%;
+  --on-strong: 24 9% 10%;
 }
 
 @theme inline {
@@ -67,6 +88,12 @@
 
 html {
   color-scheme: light dark;
+}
+html[data-tema="claro"] {
+  color-scheme: light;
+}
+html[data-tema="escuro"] {
+  color-scheme: dark;
 }
 
 body {
