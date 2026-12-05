@@ -1,15 +1,18 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 
 /** Diálogo que sobe do fundo no telemóvel e fica centrado no computador. */
 export function Folha({ aberta, titulo, onFechar, children }: { aberta: boolean; titulo: string; onFechar: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = ref.current;
-    if (!d) return;
-    if (aberta && !d.open) d.showModal();
-    if (!aberta && d.open) d.close();
+    if (!d || !aberta) return;
+    if (!d.open) d.showModal();
+    // Fecha-se quando deixa de estar aberta, quando sai do ecrã e quando o Next.js esconde a página ao mudar de ecrã
+    // (Activity: a página fica no documento, escondida). Uma folha modal que ficasse aberta numa página escondida
+    // deixava o ecrã seguinte sem cliques nem teclado.
+    return () => { if (d.open) d.close(); };
   }, [aberta]);
   return (
     <dialog
