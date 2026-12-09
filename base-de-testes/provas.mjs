@@ -131,6 +131,10 @@ ok(r.d?.length === 1 && r.d[0].linhas.length === 2 && r.d[0].mesa_nome === "5", 
 const linhasCozinha = r.d[0].linhas.map((l) => l.id);
 r = await bar.rpc("fila", { p_estacao: estBar });
 ok(r.d?.length === 1 && r.d[0].linhas[0].nome === "Cuca", "o bar recebe só as bebidas");
+ok(!!(await cozinha.rpc("fila", { p_estacao: estBar })).erro, "a cozinha não lê a fila do bar");
+ok(!!(await bar.rpc("fila", { p_estacao: estCozinha })).erro, "o bar não lê a fila da cozinha");
+ok((await cozinha.rpc("avancar", { p_linhas: r.d[0].linhas.map((l) => l.id), p_estado: "a_preparar" })).d === 0, "a cozinha não mexe nas bebidas");
+ok((await bar.rpc("avancar", { p_linhas: linhasCozinha, p_estado: "pronto" })).d === 0, "o bar não mexe nos pratos");
 ok(!!(await cozinha.rpc("sala")).erro, "a cozinha não vê a sala");
 ok(!!(await cozinha.rpc("fechar_conta", { p_pedido: pedido, p_forma: "numerario" })).erro, "a cozinha não fecha contas");
 ok((await cozinha.rpc("avancar", { p_linhas: linhasCozinha, p_estado: "a_preparar" })).d === 2, "a cozinha começa os dois pratos");
