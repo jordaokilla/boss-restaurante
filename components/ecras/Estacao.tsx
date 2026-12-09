@@ -1,11 +1,11 @@
 "use client";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, mensagem } from "@/lib/api";
 import { useAgora, useAoVivo } from "@/lib/aoVivo";
 import { ha, minutos, nomeDoPedido, quantidade } from "@/lib/formato";
 import type { Eu, Talao } from "@/lib/tipos";
-import { Carregar, Moldura } from "@/components/Moldura";
+import { Carregar, Moldura, inicioDe } from "@/components/Moldura";
 
 const ATRASO_MIN = 15;
 
@@ -65,6 +65,14 @@ function Cartao({ t, agora, podeMexer, ocupado, onAvancar }: { t: Talao; agora: 
 export function Estacao({ eu }: { eu: Eu }) {
   const id = useSearchParams().get("id") ?? "";
   const estacao = eu.estacoes.find((e) => e.id === id);
+  // A cozinha só vê a cozinha e o bar só vê o bar. Sem isto, depois de trocar de conta no mesmo aparelho, a entrada
+  // devolvia a pessoa ao último ecrã aberto (por exemplo, o do bar) e a cozinha via e mexia nos pedidos do bar.
+  const sala = eu.papel === "gerente" || eu.papel === "empregado";
+  const minha = !!estacao && (sala || eu.papel === estacao.tipo);
+  const router = useRouter();
+  useEffect(() => {
+    if (!minha) router.replace(inicioDe(eu));
+  }, [minha, eu, router]);
   const agora = useAgora();
   const [fila, setFila] = useState<Talao[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -72,7 +80,7 @@ export function Estacao({ eu }: { eu: Eu }) {
   const conhecidos = useRef<Set<string> | null>(null);
 
   const carregar = useCallback(async () => {
-    if (!id) return;
+    if (!id || !minha) return;
     try {
       const nova = await api.fila(id);
       const novos = nova.filter((t) => t.estado === "enviado").map((t) => t.lote);
@@ -83,17 +91,17 @@ export function Estacao({ eu }: { eu: Eu }) {
     } catch (err) {
       setErro(mensagem(err));
     }
-  }, [id]);
+  }, [id, minha]);
   useEffect(() => {
     const t = setTimeout(carregar, 0);
     return () => clearTimeout(t);
   }, [carregar]);
   useAoVivo(eu.company_id, carregar);
 
-  if (!estacao) return <p className="text-muted">Estação não encontrada.</p>;
+  if (!estacao || !minha) return <Carregar />;
   if (!fila && !erro) return <Carregar />;
 
-  const podeMexer = eu.papel === "gerente" || eu.papel === estacao.tipo || eu.papel === "cozinha" || eu.papel === "bar";
+  const podeMexer = eu.papel === "gerente" || eu.papel === estacao.tipo;
   const colunas: { estado: Talao["estado"]; titulo: string }[] = [
     { estado: "enviado", titulo: "Novos" },
     { estado: "a_preparar", titulo: "A preparar" },
