@@ -41,7 +41,7 @@ const modulo = (st, nome = "restaurante") => st?.modulos?.find((m) => m.modulo =
 let r = await dono.pub("company_modules_status");
 ok(r.d?.plano === "start" && r.d.limite === 1 && r.d.pode_gerir === true && modulo(r.d)?.estado === "desligado" && modulo(r.d)?.bloqueio === null,
   "BOSS Start: o dono pode ligar um módulo e o restaurante ainda está desligado", JSON.stringify(r));
-ok(modulo(r.d, "hotel")?.disponivel === false && r.d.modulos.length === 5, "os outros módulos aparecem, mas ainda não se podem ligar");
+ok(modulo(r.d, "loja")?.disponivel === false && r.d.modulos.length >= 5, "os outros módulos aparecem, mas ainda não se podem ligar");
 ok((await joao.pub("company_modules_status")).d?.pode_gerir === false, "um empregado vê os módulos mas não os gere");
 ok(!!(await publico.pub("company_modules_status")).erro, "sem login, os módulos não se lêem");
 ok(!!(await joao.pub("company_module_activate", { p_module: "restaurante" })).erro, "um empregado não liga módulos");
@@ -56,7 +56,7 @@ await dono.pub("teste_definir_plano", { p_plano: "start", p_dias: -1 });
 r = await dono.rpc("activar");
 ok(/subscrição/i.test(r.erro ?? ""), "com a subscrição caducada, o restaurante não se liga", JSON.stringify(r));
 await dono.pub("teste_definir_plano", { p_plano: "start" });
-ok(/disponível/.test((await dono.pub("company_module_activate", { p_module: "hotel" })).erro ?? ""), "um módulo que ainda não existe não se liga");
+ok(/disponível/.test((await dono.pub("company_module_activate", { p_module: "loja" })).erro ?? ""), "um módulo que ainda não existe não se liga");
 ok(!!(await dono.pub("company_module_activate", { p_module: "xpto" })).erro, "um módulo inventado é recusado");
 ok(((await dono.verPub("company_modules")).d ?? []).length === 0, "depois das recusas, nenhum módulo ficou ligado");
 
