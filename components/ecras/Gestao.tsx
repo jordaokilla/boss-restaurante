@@ -12,6 +12,7 @@ import { useSessao } from "@/lib/sessao";
 import type { Estacao, Eu, Forma, Papel } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
+import { Miniatura } from "@/components/Miniatura";
 import { Diferenca, quando, ResumoFecho } from "@/components/ecras/Caixa";
 import type { Caixa } from "@/lib/tipos";
 
@@ -219,7 +220,7 @@ type ProdutoBoss = { product_id: string; nome: string; categoria: string | null;
 function Menu({ eu }: { eu: Eu }) {
   const [cats, setCats] = useState<CatRow[] | null>(null);
   const [itens, setItens] = useState<ItemRow[]>([]);
-  const [nomes, setNomes] = useState<Record<string, { nome: string; preco: number; visivel: boolean; esgotado: boolean }>>({});
+  const [nomes, setNomes] = useState<Record<string, { nome: string; preco: number; foto: string | null; visivel: boolean; esgotado: boolean }>>({});
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [novaCat, setNovaCat] = useState({ nome: "", estacao: eu.estacoes[0]?.id ?? "" });
@@ -237,7 +238,7 @@ function Menu({ eu }: { eu: Eu }) {
     setCats(c.data as CatRow[]);
     setItens(i.data as ItemRow[]);
     // `api.menu()` já traz o estado de cada artigo nesta casa (o que a casa mudou por cima do menu da empresa).
-    setNomes(Object.fromEntries(m.flatMap((x) => x.itens).map((a) => [a.id, { nome: a.nome, preco: a.preco, visivel: a.visivel, esgotado: a.esgotado }])));
+    setNomes(Object.fromEntries(m.flatMap((x) => x.itens).map((a) => [a.id, { nome: a.nome, preco: a.preco, foto: a.foto, visivel: a.visivel, esgotado: a.esgotado }])));
   }, []);
   useEffect(() => {
     const t = setTimeout(carregar, 0);
@@ -300,7 +301,10 @@ function Menu({ eu }: { eu: Eu }) {
               <ul className="mt-3 divide-y divide-divider">
                 {lista.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5">
-                    <span className="min-w-0 text-[15px]"><strong className="font-semibold">{nomes[i.id]?.nome ?? "…"}</strong> <span className="text-muted">· {kz(nomes[i.id]?.preco)}</span></span>
+                    <span className="flex min-w-0 items-center gap-3 text-[15px]">
+                      <Miniatura src={nomes[i.id]?.foto} tamanho={44} reservar />
+                      <span className="min-w-0"><strong className="font-semibold">{nomes[i.id]?.nome ?? "…"}</strong> <span className="text-muted">· {kz(nomes[i.id]?.preco)}</span></span>
+                    </span>
                     <span className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
                       <span className="inline-flex items-center gap-2">No menu do cliente<Interruptor ligado={estadoDe(i, "visivel")} rotulo={`Mostrar ${nomes[i.id]?.nome ?? "artigo"} no menu do cliente`} desligado={ocupado} onMudar={(v) => correr(() => mudarEstado(i, "visivel", v))} /></span>
                       <span className="inline-flex items-center gap-2">Esgotado<Interruptor ligado={estadoDe(i, "esgotado")} rotulo={`Marcar ${nomes[i.id]?.nome ?? "artigo"} como esgotado`} desligado={ocupado} onMudar={(v) => correr(() => mudarEstado(i, "esgotado", v))} /></span>
@@ -355,7 +359,10 @@ function Menu({ eu }: { eu: Eu }) {
                         setProdutos((v) => v?.filter((x) => x.product_id !== p.product_id) ?? null);
                       }}
                     >
-                      <span className="text-[15px] font-medium">{p.nome}{p.categoria && <span className="block text-xs font-normal text-muted">{p.categoria}</span>}</span>
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Miniatura src={p.foto} tamanho={44} reservar />
+                        <span className="min-w-0 text-[15px] font-medium">{p.nome}{p.categoria && <span className="block text-xs font-normal text-muted">{p.categoria}</span>}</span>
+                      </span>
                       <span className="shrink-0 text-sm text-muted">{kz(p.preco)}</span>
                     </button>
                   </li>
