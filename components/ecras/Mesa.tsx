@@ -10,6 +10,7 @@ import type { Categoria, Eu, Linha, Pedido } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { BotaoTalao } from "@/components/BotaoTalao";
+import { Miniatura } from "@/components/Miniatura";
 
 const COR_ESTADO: Record<Linha["estado"], string> = {
   por_confirmar: "text-accent-text",
@@ -161,6 +162,8 @@ export function Mesa({ eu }: { eu: Eu }) {
   const emCurso = pedido.estado === "aberto" || pedido.estado === "conta_pedida";
   const vazio = linhas.every((l) => l.estado === "anulado" || l.estado === "por_enviar" || l.estado === "por_confirmar");
   const cat = menu?.find((c) => c.id === categoria) ?? menu?.[0];
+  // Só se reserva o lugar da fotografia quando algum artigo da categoria a tem; sem fotos, os botões ficam como antes.
+  const comFotos = !!cat?.itens.some((a) => a.foto);
   const podeFechar = pedido.total > 0 && pedido.por_enviar === 0 && pedido.por_confirmar === 0;
 
   return (
@@ -258,10 +261,13 @@ export function Mesa({ eu }: { eu: Eu }) {
                       type="button"
                       disabled={ocupado || a.esgotado}
                       onClick={() => correr(() => api.adicionar(pedido.id, a.id, 1))}
-                      className="card min-h-[72px] p-3 text-left transition hover:border-muted active:scale-[0.98] disabled:opacity-50"
+                      className="card flex min-h-[72px] items-center gap-2.5 p-2.5 text-left transition hover:border-muted active:scale-[0.98] disabled:opacity-50"
                     >
-                      <span className="block text-sm leading-tight font-semibold">{a.nome}</span>
-                      <span className="mt-1 block text-xs text-muted">{a.esgotado ? "Esgotado" : kz(a.preco)}</span>
+                      <Miniatura src={a.foto} tamanho={44} reservar={comFotos} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm leading-tight font-semibold break-words">{a.nome}</span>
+                        <span className="mt-1 block text-xs text-muted">{a.esgotado ? "Esgotado" : kz(a.preco)}</span>
+                      </span>
                     </button>
                   ))}
                 </div>
