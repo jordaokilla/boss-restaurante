@@ -242,14 +242,14 @@ export function Mesa({ eu }: { eu: Eu }) {
         </section>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
         {emCurso && pedido.estado === "aberto" && (
-          <section aria-label="Menu" className="space-y-3">
+          <section aria-label="Menu" className="min-w-0 space-y-3">
             {!menu ? <Carregar texto="A carregar o menu…" /> : menu.length === 0 ? (
               <div className="card p-5 text-[15px] text-muted">O menu está vazio. {eu.papel === "gerente" ? "Monte-o em Gestão › Menu." : "Peça ao gerente para o montar."}</div>
             ) : (
               <>
-                <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Categorias">
+                <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Categorias">
                   {menu.map((c) => (
                     <button key={c.id} type="button" role="tab" aria-selected={c.id === cat?.id} onClick={() => setCategoria(c.id)} className={`tab ${c.id === cat?.id ? "tab-on" : ""}`}>{c.nome}</button>
                   ))}
@@ -277,7 +277,7 @@ export function Mesa({ eu }: { eu: Eu }) {
           </section>
         )}
 
-        <section aria-label="Pedido" className="space-y-3">
+        <section aria-label="Pedido" className="min-w-0 space-y-3">
           {activas.length === 0 ? (
             emCurso && <p className="card p-5 text-[15px] text-muted">Ainda não há artigos neste pedido. Toque num artigo do menu para o acrescentar.</p>
           ) : (
