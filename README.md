@@ -31,8 +31,20 @@ Regras que o código segue:
 - `/entrar`, `/configurar` (primeira ligação do restaurante, só o dono ou gestor).
 - `/sala`: mesas por sala, venda ao balcão. `/mesa?p=…`: o pedido. `/conta?p=…`: fechar a conta e imprimir o talão. Três maneiras de pagar: uma pessoa paga tudo; dividir a conta (uma só factura, várias partes de pagamento); facturas separadas (cada pessoa paga os artigos que escolher e leva a sua factura, com o seu NIF se quiser; a mesa fica aberta até não sobrar nada).
 - `/estacao?id=…`: fila da cozinha ou do bar, ao vivo.
-- `/gestao`: mesas e QR, menu, equipa, definições e fecho do dia. `/gestao/qr`: folha de QR para imprimir.
+- `/gestao`: mesas e QR, menu, equipa, aparelhos, definições e fecho do dia. `/gestao/qr`: folha de QR para imprimir.
+- `/pin`: «O meu PIN» (criar, mudar ou apagar o PIN de 4 algarismos).
 - `/m?c=…`: menu do cliente (sem login): ver o menu e, depois de escrever o código da mesa, pedir, chamar o empregado, pedir a conta.
+
+## Entrada com PIN
+
+Num tablet ou telemóvel que fica na casa, a equipa entra a tocar no nome e a escrever um PIN de 4 algarismos.
+
+- **Activar o aparelho**: o gerente entra com o email e a palavra-passe, vai a Gestão › Aparelhos e toca em «Activar a entrada por PIN neste aparelho» (`restaurante.terminal_registar`). O segredo do aparelho fica só no `localStorage` dele (`boss-restaurante-terminal`); a base guarda apenas o seu resumo.
+- **Entrar**: `/entrar` mostra a equipa da casa que tem PIN (função `restaurante-pin`, acção `nomes`) e o teclado. Com o PIN certo a função devolve um bilhete de acesso de 1 hora, sem bilhete de renovação, que fica no `sessionStorage` (`boss-restaurante-pin`). A aplicação renova-o 8 minutos antes do fim (acção `renovar`) até ao fim do turno.
+- **Trocar**: com o PIN, o botão «Trocar» termina a sessão no servidor (`pin_sessao_terminar`) e volta à equipa; o aparelho continua activado. A pessoa sai sozinha ao fim dos minutos sem uso definidos para o aparelho e, se o gerente escolheu, depois de cada pedido. Quem entra com a palavra-passe sai só deste aparelho (`signOut({ scope: "local" })`).
+- **Limites**: com o PIN só se trabalha no restaurante e só na casa do aparelho. A base recusa o resto (`restaurante._pin_pre_request`), e o ecrã esconde mudar de casa, o atalho para o BOSS, «O meu PIN» e a gestão. A gestão dos aparelhos e do PIN de outras pessoas pede sempre a palavra-passe.
+- **Erros**: ao 5.º PIN errado seguido a entrada da pessoa fica bloqueada (5, 15, 45 minutos…). O gerente vê quem está bloqueado em Gestão › Equipa e desbloqueia (até 3 vezes por dia). A função responde sempre com a mesma frase genérica; o «faltam N tentativas» do ecrã é uma conta deste aparelho.
+- **Origem**: a função só aceita pedidos de `https://rest.boss.ao` (e das origens em `EXTRA_ALLOWED_ORIGINS`). Em `localhost` e nas antevisões da Vercel a entrada com PIN responde «Origem não autorizada», a não ser que essas origens se juntem na base de testes.
 
 ## Desenvolvimento
 
@@ -62,6 +74,13 @@ npx next build
 
 ```bash
 URL=https://<projecto>.supabase.co CHAVE=<chave publicável> SENHA=<senha de teste> node base-de-testes/provas.mjs
+```
+
+`provas_pin.mjs`: as provas da entrada com PIN (O meu PIN, activar um aparelho, equipa, PIN errado e certo, o que o bilhete do PIN pode e não pode, trocar, bloqueio e desbloqueio, desligar o aparelho), com as contas da empresa «Muxima PIN (teste)». Muda os PIN destas contas. `pin_regras.test.mjs`: as regras do ecrã do PIN, sem rede.
+
+```bash
+URL=https://<projecto>.supabase.co CHAVE=<chave publicável> SENHA=<senha das contas Muxima> node base-de-testes/provas_pin.mjs
+node --test base-de-testes/pin_regras.test.mjs
 ```
 
 `03_repor.sql` limpa o restaurante e as facturas para repetir as provas do princípio.

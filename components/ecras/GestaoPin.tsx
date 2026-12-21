@@ -373,7 +373,14 @@ function ListaDeAparelhos({ dados, onMudou }: { dados: ListaDeTerminais; onMudou
         </ul>
       )}
       {desligados.length > 0 && (
-        <p className="text-xs text-muted">Desligados nos últimos 30 dias: {desligados.map((t) => `${t.nome} (${quando(t.revogado_em)})`).join(", ")}.</p>
+        <details className="text-xs text-muted">
+          <summary className="cursor-pointer py-1 font-medium">
+            {desligados.length === 1 ? "1 aparelho desligado" : `${desligados.length} aparelhos desligados`} nos últimos 30 dias
+          </summary>
+          <ul className="mt-1 max-h-60 space-y-0.5 overflow-y-auto">
+            {desligados.map((t) => <li key={t.id}>{t.nome} · desligado {quando(t.revogado_em)}</li>)}
+          </ul>
+        </details>
       )}
       <Folha aberta={!!mudar} titulo={mudar ? `Aparelho «${mudar.nome}»` : ""} onFechar={() => setMudar(null)}>
         {mudar && <MudarAparelho t={mudar} onFechar={() => setMudar(null)} onMudou={onMudou} />}

@@ -125,8 +125,8 @@ export function bilheteExpirado(bilhete: Bilhete, agoraMs: number): boolean {
 export function fraseDoErro(erros: number): string {
   const faltam = ERROS_ATE_BLOQUEAR - erros;
   if (faltam <= 0) return "PIN errado.";
-  if (faltam === 1) return "PIN errado. Falta 1 tentativa antes de ficar bloqueado.";
-  return `PIN errado. Faltam ${faltam} tentativas antes de ficar bloqueado.`;
+  if (faltam === 1) return "PIN errado. Falta 1 tentativa antes de a entrada ficar bloqueada.";
+  return `PIN errado. Faltam ${faltam} tentativas antes de a entrada ficar bloqueada.`;
 }
 
 /** «14h35» em Luanda, para «bloqueado até». Mais de 12 horas: dia e hora. */
@@ -144,7 +144,6 @@ export function horaDoBloqueio(iso: string | null, agoraMs: number): string | nu
 
 export function fraseDoBloqueio(iso: string | null, agoraMs: number): string {
   const h = horaDoBloqueio(iso, agoraMs);
-  return h
-    ? `Bloqueado até às ${h} por demasiadas tentativas. Peça ao gerente para o desbloquear.`
-    : "Bloqueado por demasiadas tentativas. Peça ao gerente para o desbloquear.";
+  if (!h) return "Entrada bloqueada por demasiadas tentativas. Peça ao gerente para a desbloquear.";
+  return `Entrada bloqueada até ${h.includes(",") ? h.replace(", ", " às ") : `às ${h}`} por demasiadas tentativas. Peça ao gerente para a desbloquear.`;
 }

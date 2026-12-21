@@ -57,8 +57,8 @@ test("renovar: 8 minutos antes do fim, nunca antes de 1 minuto", () => {
 });
 
 test("frases do PIN errado e do bloqueio", () => {
-  assert.equal(fraseDoErro(1), "PIN errado. Faltam 4 tentativas antes de ficar bloqueado.");
-  assert.equal(fraseDoErro(4), "PIN errado. Falta 1 tentativa antes de ficar bloqueado.");
+  assert.equal(fraseDoErro(1), "PIN errado. Faltam 4 tentativas antes de a entrada ficar bloqueada.");
+  assert.equal(fraseDoErro(4), "PIN errado. Falta 1 tentativa antes de a entrada ficar bloqueada.");
   assert.equal(fraseDoErro(9), "PIN errado.");
   const agora = Date.parse("2026-12-21T09:00:00Z");
   assert.match(fraseDoBloqueio("2026-12-21T09:05:00Z", agora), /até às 10h05 .*gerente/);

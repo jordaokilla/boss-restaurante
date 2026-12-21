@@ -198,12 +198,12 @@ export function Terminal({ terminal, onSenha, onDesligado }: { terminal: Termina
                 <button
                   type="button"
                   onClick={() => escolher(p)}
-                  className="card flex min-h-36 w-full flex-col items-center justify-center gap-2.5 p-4 text-center transition hover:border-muted active:scale-[0.98]"
+                  className="card flex h-full min-h-36 w-full flex-col items-center justify-center gap-2.5 p-4 text-center transition hover:border-muted active:scale-[0.98]"
                 >
                   <Iniciais texto={iniciais(p.nome)} />
                   <span className="line-clamp-2 text-[15px] leading-snug font-semibold">{p.nome}</span>
                   {bloqueios[p.id] && new Date(bloqueios[p.id]).getTime() > agora && (
-                    <span className="pill"><Lock size={12} aria-hidden />Bloqueado</span>
+                    <span className="pill"><Lock size={12} aria-hidden />PIN bloqueado</span>
                   )}
                 </button>
               </li>
