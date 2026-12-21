@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, BedDouble, CheckCircle2, Minus, Plus } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { BASE_DE_TESTES } from "@/lib/config";
-import { supabase } from "@/lib/supabase";
+import { emSessaoPin, supabase } from "@/lib/supabase";
 import { FORMA, kz, nomeDoPedido, quantidade } from "@/lib/formato";
 import type { Conta as ContaT, Escolha, Eu, Factura, FacturaDoPedido, Forma, QuartoHospedado } from "@/lib/tipos";
 import { MAX_PARTES, MIN_PARTES, escreverValor, repartir, type Parte, type Reparticao } from "@/lib/partes";
@@ -59,6 +59,8 @@ function EscolherCliente({ onEscolher }: { onEscolher: (c: Cliente) => void }) {
  */
 function enviarParaAgt(invoiceId: string) {
   if (BASE_DE_TESTES) return;
+  // Com o PIN, o bilhete não serve fora do restaurante: o envio fica para a tarefa de reenvio do BOSS.
+  if (emSessaoPin()) return;
   supabase().functions.invoke("agt-submit-document", { body: { invoiceId } }).catch((e) => console.error("Envio à AGT", e));
 }
 

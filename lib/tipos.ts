@@ -206,3 +206,42 @@ export interface Reserva {
 
 /** Um quarto do BOSS Hotel com hóspede em casa, para «pôr na conta do quarto» (só o número e o apelido). */
 export interface QuartoHospedado { reserva_id: string; quarto: string; hospede: string; saida: string }
+
+/** O meu PIN (restaurante.pin_estado). `motivo`: porque não pode ter PIN. */
+export interface EstadoDoMeuPin { pode: boolean; tem_pin: boolean; motivo: "gere_empresa" | "sem_equipa" | null }
+
+/** Gestão › Terminais (restaurante.terminais_lista). */
+export interface TerminalDaCasa {
+  id: string;
+  nome: string;
+  criado_em: string;
+  ultimo_uso_em: string | null;
+  criado_por: string | null;
+  bloqueio_minutos: number;
+  bloquear_apos_pedido: boolean;
+  bloqueado_ate: string | null;
+  /** O tecto do dia (120 erros): nenhum desbloqueio o apaga. */
+  bloqueio_fixo: boolean;
+  desbloqueios_hoje: number;
+  revogado_em: string | null;
+}
+export interface PessoaDoPin {
+  user_id: string;
+  nome: string;
+  tem_pin: boolean;
+  pode_apagar: boolean;
+  bloqueado_ate: string | null;
+  bloqueada_em: number;
+  bloqueio_fixo: boolean;
+  desbloqueios_hoje: number;
+}
+export type ResultadoPin = "entrou" | "pin_errado" | "pessoa_bloqueada" | "terminal_bloqueado" | "recusado" | "sessao_falhou" | "limite";
+export interface ListaDeTerminais {
+  /** A sessão é do PIN: só se vê (registar, mudar, desligar e desbloquear pedem a palavra-passe). */
+  so_leitura: boolean;
+  terminais: TerminalDaCasa[];
+  tentativas: { quando: string; terminal: string; resultado: ResultadoPin; repeticoes: number; ultimo_em: string | null; pessoa: string | null }[];
+  alteracoes: { quando: string; accao: "criado" | "mudado" | "apagado" | "terminal_desligado"; pessoa: string | null; por: string | null; terminal: string | null; sessoes_terminadas: number }[];
+  desbloqueios: { quando: string; accao: "desbloqueado" | "terminal_desbloqueado"; pessoa: string | null; por: string | null; terminal: string | null }[];
+  equipa: PessoaDoPin[];
+}

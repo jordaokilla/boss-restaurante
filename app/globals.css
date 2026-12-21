@@ -155,3 +155,18 @@ body {
     @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
   }
 }
+
+/* PIN recusado: as bolinhas abanam um pouco (sem movimento para quem o pediu ao sistema). */
+@keyframes pin-abanar {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+.pin-abanar {
+  animation: pin-abanar 0.35s ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin-abanar {
+    animation: none;
+  }
+}

@@ -9,7 +9,11 @@ export function ProgressierUtilizador() {
   const { estado } = useSessao();
   const ultimo = useRef<string | null>(null);
   const eu = estado.fase === "pronto" ? estado.eu : null;
-  const chave = eu?.papel && eu.company_id ? `${eu.user_id}|${etiquetasDe(eu).join(",")}` : estado.fase === "sem_sessao" ? "sem-sessao" : null;
+  // Aparelho partilhado (entrada com PIN): não fica ligado a uma pessoa, só às etiquetas da casa e do papel.
+  const comPin = estado.fase === "pronto" && !!estado.pin;
+  const chave = eu?.papel && eu.company_id
+    ? `${comPin ? "terminal" : eu.user_id}|${[...etiquetasDe(eu), ...(comPin ? ["terminal"] : [])].join(",")}`
+    : estado.fase === "sem_sessao" ? "sem-sessao" : null;
 
   useEffect(() => {
     if (!PROGRESSIER || !chave || chave === ultimo.current) return;
@@ -20,7 +24,7 @@ export function ProgressierUtilizador() {
     const [id] = chave.split("|");
     const etiquetas = chave.split("|")[1].split(",");
     return comProgressier(async (p) => {
-      await p.add({ id });
+      if (id !== "terminal") await p.add({ id });
       await p.add({ tags: etiquetas });
     });
   }, [chave]);

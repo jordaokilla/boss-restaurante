@@ -1,6 +1,6 @@
 "use client";
-import { supabase, supabasePublico } from "./supabase";
-import type { Caixa, Casa, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, Sala, Talao } from "./tipos";
+import { emSessaoPin, supabase, supabaseConta, supabasePublico } from "./supabase";
+import type { Caixa, Casa, EstadoDoMeuPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, Sala, Talao } from "./tipos";
 
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
 export function mensagem(err: unknown): string {
@@ -10,9 +10,20 @@ export function mensagem(err: unknown): string {
   return m;
 }
 
+/** A sessão do PIN acabou no servidor (Sair noutro sítio, terminal desligado, fim do turno…): lib/sessao.tsx ouve. */
+export const PIN_TERMINOU = "boss:pin-terminou";
+/** Um pedido foi enviado para a cozinha (o terminal pode bloquear-se logo a seguir). */
+export const PEDIDO_ENVIADO = "boss:pedido-enviado";
+
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase().schema("restaurante").rpc(fn, args);
-  if (error) throw new Error(mensagem(error));
+  if (error) {
+    // restaurante._pin_pre_request responde PT401 quando o bilhete do PIN já não vale.
+    if (emSessaoPin() && (error.code === "PT401" || /JWT|token/i.test(error.message ?? ""))) {
+      window.dispatchEvent(new Event(PIN_TERMINOU));
+    }
+    throw new Error(mensagem(error));
+  }
   return data as T;
 }
 
@@ -27,13 +38,13 @@ export const tabela = (nome: string) => supabase().schema("restaurante").from(no
 
 /** Módulos da empresa no BOSS (esquema public): desligar o restaurante. Ligar faz-se por `api.activar`. */
 export async function desligarRestaurante(): Promise<void> {
-  const { error } = await supabase().rpc("company_module_deactivate", { p_module: "restaurante" });
+  const { error } = await supabaseConta().rpc("company_module_deactivate", { p_module: "restaurante" });
   if (error) throw error;
 }
 
 /** Escolhe o estabelecimento em que a pessoa está a trabalhar (a mesma escolha do BOSS). Nulo = o restaurante da empresa. */
 export async function escolherCasa(casa: string | null): Promise<void> {
-  const { error } = await supabase().rpc("establishment_select", { _establishment: casa });
+  const { error } = await supabaseConta().rpc("establishment_select", { _establishment: casa });
   if (error) throw new Error(mensagem(error));
 }
 
@@ -49,7 +60,11 @@ export const api = {
     rpc<string>("adicionar", { p_pedido: pedido, p_item: item, p_quantidade: quantidade, p_nota: nota ?? null }),
   alterarLinha: (linha: string, quantidade: number, nota?: string | null) =>
     rpc<void>("alterar_linha", { p_linha: linha, p_quantidade: quantidade, p_nota: nota ?? null }),
-  enviar: (pedido: string) => rpc<number>("enviar", { p_pedido: pedido }),
+  enviar: async (pedido: string) => {
+    const n = await rpc<number>("enviar", { p_pedido: pedido });
+    window.dispatchEvent(new Event(PEDIDO_ENVIADO));
+    return n;
+  },
   responderCliente: (pedido: string, aceitar: boolean) => rpc<number>("responder_cliente", { p_pedido: pedido, p_aceitar: aceitar }),
   anularLinha: (linha: string, motivo: string) => rpc<void>("anular_linha", { p_linha: linha, p_motivo: motivo }),
   fila: (estacao: string) => rpc<Talao[]>("fila", { p_estacao: estacao }),
@@ -96,6 +111,29 @@ export const api = {
   contaParaQuarto: (pedido: string, reserva: string) => rpc<{ quarto: string; hospede: string; total: number; fechado: boolean }>("conta_para_quarto", { p_pedido: pedido, p_reserva: reserva }),
   contaDoQuartoDesfazer: (pedido: string) => rpc<unknown>("conta_do_quarto_desfazer", { p_pedido: pedido }),
   contaQuartoDe: (pedido: string) => rpc<{ quarto: string; hospede: string; total: number; criado_em: string } | null>("conta_quarto_de", { p_pedido: pedido }),
+};
+
+/**
+ * Entrada com PIN (migrações restaurante_pin* do appbossao). O PIN é de cada pessoa e só ela o cria ou muda, com a
+ * palavra-passe. O gerente activa aparelhos, vê quem está bloqueado, desbloqueia e apaga o PIN de alguém (a pessoa
+ * cria um novo). Com uma sessão do PIN, a base recusa toda a gestão de terminais e de PIN (só lê).
+ */
+export const pinApi = {
+  estado: () => rpc<EstadoDoMeuPin | null>("pin_estado"),
+  criar: (pin: string) => rpc<EstadoDoMeuPin>("pin_criar", { p_pin: pin }),
+  /** Sem pessoa: apaga o seu. Com pessoa: o gerente apaga o PIN dela. */
+  apagar: (pessoa?: string) => rpc<boolean>("pin_apagar", { p_user: pessoa ?? null }),
+  desbloquear: (pessoa: string) => rpc<boolean>("pin_desbloquear", { p_user: pessoa }),
+  /** A sessão actual veio do PIN e ainda vale (terminal ligado, turno, pessoa ainda na equipa e na casa). */
+  sessaoActual: () => rpc<boolean>("pin_sessao_actual"),
+  /** «Sair» no terminal: o bilhete deixa de valer logo, no servidor. */
+  terminarSessao: () => rpc<boolean>("pin_sessao_terminar"),
+  terminais: () => rpc<ListaDeTerminais>("terminais_lista"),
+  registar: (nome: string) => rpc<{ id: string; nome: string; segredo: string; casa: string | null }>("terminal_registar", { p_nome: nome }),
+  mudar: (id: string, nome: string, minutos: number, aposPedido: boolean) =>
+    rpc<unknown>("terminal_mudar", { p_terminal: id, p_nome: nome, p_bloqueio_minutos: minutos, p_bloquear_apos_pedido: aposPedido }),
+  desligar: (id: string) => rpc<{ id: string; sessoes_terminadas: number }>("terminal_desligar", { p_terminal: id }),
+  desbloquearTerminal: (id: string) => rpc<boolean>("terminal_desbloquear", { p_terminal: id }),
 };
 
 export const publico = {

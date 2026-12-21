@@ -3,7 +3,7 @@
 // quem tem aplicação autenticadora ou SMS confirma o código; o dispositivo fica de confiança 7 dias;
 // quem é obrigado a ter segundo factor e ainda não o activou, activa-o primeiro em app.boss.ao.
 // Falha fechada: se não for possível confirmar o estado da sessão, a pessoa não entra.
-import { supabase } from "./supabase";
+import { supabaseConta as supabase } from "./supabase";
 
 export type Porta =
   | { tipo: "livre" }

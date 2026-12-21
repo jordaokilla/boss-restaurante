@@ -4,15 +4,20 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BASE_DE_TESTES } from "@/lib/config";
 import { useSessao } from "@/lib/sessao";
-import { supabase } from "@/lib/supabase";
+import { supabaseConta } from "@/lib/supabase";
+import { guardarTerminal } from "@/lib/terminal";
 import { lembrarDispositivo } from "@/lib/segundoFactor";
 import { Aviso, inicioDe } from "@/components/Moldura";
 import { SegundoFactor } from "./SegundoFactor";
 import { CampoSenha } from "@/components/CampoSenha";
 import { BotaoTema } from "@/components/Tema";
+import { Terminal } from "./Terminal";
 
 export function Entrar() {
-  const { estado, recarregar, sair } = useSessao();
+  const { estado, recarregar, sair, terminal } = useSessao();
+  // Num aparelho activado para o PIN, a entrada mostra a equipa; o formulário fica a um toque.
+  const [comSenha, setComSenha] = useState(false);
+  const [desligado, setDesligado] = useState(false);
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
@@ -69,6 +74,19 @@ export function Entrar() {
     );
   }
 
+  if (terminal && !comSenha && estado.fase !== "pronto") {
+    return (
+      <Terminal
+        terminal={terminal}
+        onSenha={() => setComSenha(true)}
+        onDesligado={() => {
+          guardarTerminal(null);
+          setDesligado(true);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-10">
       <div className="fixed top-3 right-3 z-10"><BotaoTema /></div>
@@ -81,7 +99,7 @@ export function Entrar() {
           // Como no BOSS: quem entra por nome de utilizador (sem email) tem um endereço interno.
           const quem = email.trim();
           const endereco = quem.includes("@") ? quem : `${quem.toLowerCase()}@interno.local`;
-          const { error } = await supabase().auth.signInWithPassword({ email: endereco, password: senha });
+          const { error } = await supabaseConta().auth.signInWithPassword({ email: endereco, password: senha });
           if (error) {
             setErro(/invalid/i.test(error.message) ? "Email, nome de utilizador ou palavra-passe incorrectos." : "Não foi possível entrar. Tente de novo.");
             setOcupado(false);
@@ -95,6 +113,11 @@ export function Entrar() {
             <p className="text-sm text-muted">Entre com a sua conta do BOSS.</p>
           </div>
         </div>
+        {desligado && (
+          <p className="rounded-lg bg-divider px-3 py-2 text-sm font-medium" role="status">
+            Este aparelho deixou de estar activado para a entrada com PIN. O gerente pode activá-lo de novo em Gestão › Aparelhos.
+          </p>
+        )}
         {BASE_DE_TESTES && <p className="rounded-lg bg-divider px-3 py-2 text-xs text-muted">Base de testes: use as contas de teste, não a sua conta real do BOSS.</p>}
         <div>
           <label className="field-label" htmlFor="e-email">Email ou nome de utilizador</label>
@@ -109,6 +132,11 @@ export function Entrar() {
           {ocupado ? "A entrar…" : "Entrar"}
         </button>
         <p className="text-xs text-muted">É a mesma conta que usa em app.boss.ao. Se se esqueceu da palavra-passe, recupere-a lá.</p>
+        {terminal && (
+          <button type="button" className="btn btn-ghost w-full" onClick={() => { setErro(null); setComSenha(false); }}>
+            Voltar à entrada com PIN
+          </button>
+        )}
       </form>
     </div>
   );

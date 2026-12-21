@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
-import { LayoutGrid, LogOut } from "lucide-react";
+import { KeyRound, LayoutGrid, LogOut, Users } from "lucide-react";
 import { BotaoTema } from "@/components/Tema";
 import { BASE_DE_TESTES, PAINEL_DO_BOSS, PLANOS_DO_BOSS } from "@/lib/config";
 import { PAPEL } from "@/lib/formato";
@@ -66,7 +66,7 @@ function Navegacao({ eu }: { eu: Eu }) {
  * `papeis` são os papéis que podem abrir o ecrã.
  */
 export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: Eu) => React.ReactNode }) {
-  const { estado, sair, recarregar } = useSessao();
+  const { estado, sair, recarregar, terminal } = useSessao();
   const router = useRouter();
 
   // Sem sessão, ou com o segundo factor por confirmar: o ecrã de entrada trata disso.
@@ -78,9 +78,10 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
   const porConfigurar = estado.fase === "pronto" && !escolherCasa && !estado.eu.activo && estado.eu.gere_empresa;
   useEffect(() => {
     // Sem sessão (por exemplo, ao tocar num aviso no telemóvel): depois de entrar volta a este ecrã, e não à sala.
-    if (semSessao) router.replace(`/entrar?voltar=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    // Num aparelho com entrada por PIN (partilhado), volta sempre à equipa: a pessoa seguinte começa do seu ecrã.
+    if (semSessao) router.replace(terminal ? "/entrar" : `/entrar?voltar=${encodeURIComponent(window.location.pathname + window.location.search)}`);
     else if (porConfigurar) router.replace("/configurar");
-  }, [semSessao, porConfigurar, router]);
+  }, [semSessao, porConfigurar, router, terminal]);
 
   if (estado.fase === "erro") {
     return (
@@ -92,6 +93,10 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
   }
   if (estado.fase !== "pronto" || porConfigurar) return <Carregar />;
   const eu = estado.eu;
+  // Entrou com o PIN: só o restaurante e só a casa do terminal. Nada do resto do BOSS (a base recusa-o de qualquer
+  // maneira): sem mudar de estabelecimento, sem atalho para o BOSS, sem «O meu PIN» (mudar o PIN pede a palavra-passe).
+  const comPin = !!estado.pin;
+  const mudaCasa = !comPin && podeMudarDeCasa(eu);
   if (!eu.company_id) {
     return (
       <Aviso titulo="Conta sem empresa" texto="Esta conta do BOSS ainda não está ligada a uma empresa.">
@@ -131,7 +136,7 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
           ? `O BOSS Restaurante está desligado em ${eu.empresa}. O dono ou um gestor da empresa pode voltar a ligá-lo.`
           : `O restaurante ainda não está ligado em ${eu.casa?.nome ?? eu.empresa}. Peça ao dono ou a um gestor da empresa para o ligar.`}
       >
-        {podeMudarDeCasa(eu) && <ListaDeCasas eu={eu} />}
+        {mudaCasa && <ListaDeCasas eu={eu} />}
         <button type="button" className="btn btn-ghost" onClick={sair}>Sair</button>
       </Aviso>
     );
@@ -169,16 +174,31 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
             </span>
           </Link>
           <span className="flex shrink-0 items-center gap-1">
-            {podeMudarDeCasa(eu) && <BotaoCasa eu={eu} />}
-            <a href={PAINEL_DO_BOSS} className="btn btn-ghost btn-sm shrink-0" aria-label="Ir para o BOSS">
-              <LayoutGrid size={15} aria-hidden />
-              <span className="hidden sm:inline">BOSS</span>
-            </a>
+            {mudaCasa && <BotaoCasa eu={eu} />}
+            {!comPin && !eu.gere_empresa && (
+              <Link href="/pin" className="btn btn-ghost btn-sm shrink-0" aria-label="O meu PIN">
+                <KeyRound size={15} aria-hidden />
+                <span className="hidden sm:inline">PIN</span>
+              </Link>
+            )}
+            {!comPin && (
+              <a href={PAINEL_DO_BOSS} className="btn btn-ghost btn-sm shrink-0" aria-label="Ir para o BOSS">
+                <LayoutGrid size={15} aria-hidden />
+                <span className="hidden sm:inline">BOSS</span>
+              </a>
+            )}
             <BotaoTema />
-            <button type="button" onClick={sair} className="btn btn-ghost btn-sm shrink-0" aria-label="Sair da conta">
-              <LogOut size={15} aria-hidden />
-              <span className="hidden sm:inline">Sair</span>
-            </button>
+            {comPin ? (
+              <button type="button" onClick={sair} className="btn btn-strong btn-sm shrink-0" aria-label="Sair e dar a vez a outra pessoa">
+                <Users size={15} aria-hidden />
+                <span>Trocar</span>
+              </button>
+            ) : (
+              <button type="button" onClick={sair} className="btn btn-ghost btn-sm shrink-0" aria-label="Sair da conta">
+                <LogOut size={15} aria-hidden />
+                <span className="hidden sm:inline">Sair</span>
+              </button>
+            )}
           </span>
         </div>
         <Navegacao eu={eu} />

@@ -9,9 +9,12 @@ import { api, mensagem, tabela, desligarRestaurante } from "@/lib/api";
 import { EQUIPA_NO_BOSS, ordemNaEquipa } from "@/lib/casas";
 import { FORMA, kz, PAPEL } from "@/lib/formato";
 import { useSessao } from "@/lib/sessao";
+import { useAgora } from "@/lib/aoVivo";
 import type { Estacao, Eu, Forma, Papel } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
+import { Erro, Interruptor } from "@/components/Interruptor";
+import { Aparelhos, EstadoPinDaPessoa, usePinDaEquipa } from "@/components/ecras/GestaoPin";
 import { Miniatura } from "@/components/Miniatura";
 import { Diferenca, quando, ResumoFecho } from "@/components/ecras/Caixa";
 import type { Caixa } from "@/lib/tipos";
@@ -20,29 +23,10 @@ const SEPARADORES = [
   { id: "mesas", nome: "Mesas" },
   { id: "menu", nome: "Menu" },
   { id: "equipa", nome: "Equipa" },
+  { id: "aparelhos", nome: "Aparelhos" },
   { id: "definicoes", nome: "Definições" },
   { id: "fecho", nome: "Fecho do dia" },
 ] as const;
-
-function Erro({ texto }: { texto: string | null }) {
-  return texto ? <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">{texto}</p> : null;
-}
-
-function Interruptor({ ligado, onMudar, rotulo, desligado }: { ligado: boolean; onMudar: (v: boolean) => void; rotulo: string; desligado?: boolean }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={ligado}
-      aria-label={rotulo}
-      disabled={desligado}
-      onClick={() => onMudar(!ligado)}
-      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition disabled:opacity-50 ${ligado ? "border-accent bg-accent" : "border-line bg-divider"}`}
-    >
-      <span className={`inline-block h-5 w-5 rounded-full bg-surface shadow transition ${ligado ? "translate-x-6" : "translate-x-1"}`} />
-    </button>
-  );
-}
 
 /** Endereço que o QR de uma mesa abre. */
 export const enderecoDaMesa = (codigo: string) => `${ENDERECO_PUBLICO ?? (typeof window === "undefined" ? "" : window.location.origin)}/m?c=${codigo}`;
@@ -380,6 +364,11 @@ function Menu({ eu }: { eu: Eu }) {
 
 function Equipa({ eu }: { eu: Eu }) {
   const [lista, setLista] = useState<Awaited<ReturnType<typeof api.equipa>> | null>(null);
+  // O PIN de cada pessoa desta casa (tem, bloqueada, desbloquear, apagar). Se não carregar, a lista vê-se sem ele.
+  const pin = usePinDaEquipa();
+  const agora = useAgora();
+  const pinDe = new Map((pin.dados?.equipa ?? []).map((p) => [p.user_id, p]));
+  const bloqueados = (pin.dados?.equipa ?? []).filter((p) => p.bloqueado_ate && new Date(p.bloqueado_ate).getTime() > agora);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -403,7 +392,7 @@ function Equipa({ eu }: { eu: Eu }) {
       : await tabela("equipa").upsert({ company_id: eu.company_id, user_id: userId, papel, activo: true }, { onConflict: "company_id,user_id" });
     setOcupado(false);
     if (error) setErro(mensagem(error));
-    else await carregar();
+    else await Promise.all([carregar(), pin.carregar()]);
   }
 
   if (!lista) return erro ? <Erro texto={erro} /> : <Carregar />;
@@ -414,7 +403,8 @@ function Equipa({ eu }: { eu: Eu }) {
     <div className="space-y-4">
       <p className="max-w-xl text-sm text-muted">
         As pessoas são as contas da empresa no BOSS. Aqui escolhe o que cada uma faz no restaurante. Para criar uma conta nova,
-        convide a pessoa em app.boss.ao.
+        convide a pessoa em app.boss.ao. Nos aparelhos da casa (Gestão › Aparelhos), a equipa entra com um PIN que cada pessoa cria em «O meu PIN»;
+        se alguém ficar bloqueado por erros, desbloqueie-o aqui.
         {casa && (
           <>
             {" "}Cada pessoa entra directamente no restaurante do estabelecimento em que está: quem gere a empresa põe-na lá no BOSS, em{" "}
@@ -425,6 +415,12 @@ function Equipa({ eu }: { eu: Eu }) {
         )}
       </p>
       <Erro texto={erro} />
+      {bloqueados.length > 0 && (
+        <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="status">
+          {bloqueados.length === 1 ? `${bloqueados[0].nome} tem o PIN bloqueado.` : `${bloqueados.length} pessoas têm o PIN bloqueado.`}
+          {pin.dados?.so_leitura ? " Para desbloquear, entre com a palavra-passe." : " Pode desbloquear aqui, ao lado do nome."}
+        </p>
+      )}
       <ul className="card divide-y divide-divider px-4">
         {pessoas.map((p) => (
           <li key={p.user_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -435,6 +431,9 @@ function Equipa({ eu }: { eu: Eu }) {
                 (p.casas ?? []).length > 0
                   ? <span className="mt-0.5 flex items-center gap-1 text-xs text-muted"><Store size={12} aria-hidden className="shrink-0" /><span className="truncate">{(p.casas ?? []).map((c) => c.nome).join(", ")}</span></span>
                   : <span className="mt-0.5 block text-xs font-medium text-danger">Sem estabelecimento: ainda não pode entrar</span>
+              )}
+              {pinDe.has(p.user_id) && (
+                <EstadoPinDaPessoa p={pinDe.get(p.user_id)!} soLeitura={!!pin.dados?.so_leitura} onMudou={pin.carregar} />
               )}
             </span>
             {p.gere_empresa ? (
@@ -702,7 +701,7 @@ export function Gestao({ eu }: { eu: Eu }) {
           <button key={s.id} type="button" role="tab" aria-selected={t === s.id} onClick={() => router.replace(`/gestao?t=${s.id}`)} className={`tab ${t === s.id ? "tab-on" : ""}`}>{s.nome}</button>
         ))}
       </div>
-      {t === "menu" ? <Menu eu={eu} /> : t === "equipa" ? <Equipa eu={eu} /> : t === "definicoes" ? <Definicoes eu={eu} /> : t === "fecho" ? <Fecho /> : <Mesas eu={eu} />}
+      {t === "menu" ? <Menu eu={eu} /> : t === "equipa" ? <Equipa eu={eu} /> : t === "aparelhos" ? <Aparelhos eu={eu} /> : t === "definicoes" ? <Definicoes eu={eu} /> : t === "fecho" ? <Fecho /> : <Mesas eu={eu} />}
     </div>
   );
 }
