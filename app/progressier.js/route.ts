@@ -1,31 +1,25 @@
 import { PROGRESSIER } from "@/lib/config";
+import { servicoSemRede } from "@/lib/sem-rede/servico";
 
 /**
  * O service worker da aplicação, em /progressier.js (o nome e o sítio que o Progressier exige: a mesma raiz e o
  * mesmo ficheiro servem antes e depois de o ligar).
- *  - Sem Progressier: só guarda a página «Sem ligação» e mostra-a quando uma página não abre por falta de rede.
- *    Nada mais fica guardado no telemóvel: mesas, pedidos e contas vêm sempre do servidor.
- *  - Com Progressier: importa o service worker dele, que trata das notificações e da instalação.
+ *  - Guarda as páginas da equipa e os ficheiros delas, para a aplicação abrir sem internet (lib/sem-rede/servico.ts).
+ *    Os dados (sala, menu, pedidos) nunca passam por aqui: as cópias deles ficam na aplicação, por restaurante.
+ *  - Com Progressier: importa também o service worker dele, que trata das notificações e da instalação.
+ * A versão muda a cada publicação na Vercel, e com ela a gaveta das páginas.
  */
-const proprio = `
-const CACHE = "boss-restaurante-v1";
-const OFFLINE = "/offline.html";
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE, "/icone-192.png"])).then(() => self.skipWaiting()));
-});
-self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
-});
-self.addEventListener("fetch", (e) => {
-  if (e.request.mode !== "navigate") return;
-  e.respondWith(fetch(e.request).catch(() => caches.match(OFFLINE)));
-});
-`;
+const VERSAO = process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local";
 
 export function GET() {
-  const corpo = PROGRESSIER
-    ? `if (typeof importScripts === "function") {\n  importScripts(${JSON.stringify(PROGRESSIER.sw)});\n}\n`
-    : proprio;
+  const corpo = servicoSemRede({
+    nome: "boss-restaurante",
+    versao: VERSAO,
+    paginas: ["/", "/entrar", "/sala", "/mesa", "/estacao", "/caixa", "/conta"],
+    semLigacao: "/offline.html",
+    extras: ["/boss.png", "/icone-192.png", "/manifest.webmanifest"],
+    importar: PROGRESSIER?.sw ?? null,
+  });
   return new Response(corpo, {
     headers: {
       "Content-Type": "application/javascript; charset=utf-8",

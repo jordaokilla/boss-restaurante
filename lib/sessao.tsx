@@ -1,6 +1,8 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { api, mensagem, PEDIDO_ENVIADO, PIN_TERMINOU, pinApi } from "./api";
+import { api, eFalhaDeRede, mensagem, PEDIDO_ENVIADO, PIN_TERMINOU, pinApi } from "./api";
+import { esquecerEu, euGuardado, prepararSemRede } from "./semRede";
+import { estaLigado, ouvirLigacao } from "./sem-rede/ligacao";
 import { definirBilhetePin, supabaseConta } from "./supabase";
 import { BASE_DE_TESTES } from "./config";
 import { porta } from "./segundoFactor";
@@ -17,7 +19,7 @@ type Estado =
   /** A conta é obrigada a ter segundo factor e ainda não o activou (faz-se em app.boss.ao). */
   | { fase: "activar_factor" }
   /** `pin`: a pessoa entrou com o PIN neste aparelho (só o restaurante, só esta casa). Nulo: entrou com a palavra-passe. */
-  | { fase: "pronto"; eu: Eu; pin: SessaoPin | null };
+  | { fase: "pronto"; eu: Eu; pin: SessaoPin | null; semRede?: boolean };
 
 interface Sessao {
   estado: Estado;
@@ -62,9 +64,16 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
         if (!(await pinApi.sessaoActual())) return acabarPin(TERMINOU, false);
         const eu = await api.eu();
         if (!eu) return acabarPin(TERMINOU, false);
+        prepararSemRede(eu);
         setEstado({ fase: "pronto", eu, pin: s });
       } catch (err) {
         if (!sessaoPinGuardada()) return;
+        // Sem internet: a sessão do PIN continua com a última ficha desta pessoa, enquanto o bilhete valer.
+        const guardado = eFalhaDeRede(err) ? euGuardado(s.pessoa.id) : null;
+        if (guardado) {
+          prepararSemRede(guardado);
+          return setEstado({ fase: "pronto", eu: guardado, pin: s, semRede: true });
+        }
         const m = mensagem(err);
         // O bilhete já não vale (restaurante._pin_pre_request): volta à equipa.
         if (/sessão terminou|sessão do PIN terminou/i.test(m)) return acabarPin(TERMINOU, false);
@@ -73,7 +82,15 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const { data } = await supabaseConta().auth.getSession();
-    if (!data.session) return setEstado({ fase: "sem_sessao" });
+    if (!data.session) {
+      // Sem internet, uma sessão expirada não se renova: abre com a última ficha guardada, se for da mesma pessoa.
+      const guardado = typeof navigator !== "undefined" && !navigator.onLine ? euGuardado(utilizadorGuardado()) : null;
+      if (guardado) {
+        prepararSemRede(guardado);
+        return setEstado({ fase: "pronto", eu: guardado, pin: null, semRede: true });
+      }
+      return setEstado({ fase: "sem_sessao" });
+    }
     try {
       // A base de testes não tem o segundo factor do BOSS; em produção falha fechada.
       if (!BASE_DE_TESTES) {
@@ -82,8 +99,15 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
         if (p.tipo === "activar") return setEstado({ fase: "activar_factor" });
       }
       const eu = await api.eu();
+      if (eu) prepararSemRede(eu);
       setEstado(eu ? { fase: "pronto", eu, pin: null } : { fase: "sem_sessao" });
     } catch (err) {
+      // Sem internet: a última ficha desta pessoa guardada no aparelho (só depois de ter entrado com o segundo factor).
+      const guardado = eFalhaDeRede(err) ? euGuardado(data.session.user.id) : null;
+      if (guardado) {
+        prepararSemRede(guardado);
+        return setEstado({ fase: "pronto", eu: guardado, pin: null, semRede: true });
+      }
       setEstado({ fase: "erro", erro: mensagem(err) });
     }
   }, [acabarPin]);
@@ -99,12 +123,21 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
     };
   }, [recarregar]);
 
+  // Abriu sem internet: quando a ligação voltar, confirma a sessão e a ficha no servidor.
+  const abriuSemRede = estado.fase === "pronto" && !!estado.semRede;
+  useEffect(() => {
+    if (!abriuSemRede) return;
+    return ouvirLigacao((ligado) => { if (ligado) void recarregar(); });
+  }, [abriuSemRede, recarregar]);
+
   const sair = useCallback(async () => {
+    if (!estaLigado() && !window.confirm("Está sem internet: depois de sair, ninguém consegue entrar neste aparelho até a ligação voltar. Sair mesmo assim?")) return;
     if (sessaoPinGuardada()) return acabarPin(null, true);
+    if (estado.fase === "pronto") esquecerEu(estado.eu.user_id);
     // Só neste aparelho: as sessões da pessoa noutros aparelhos continuam.
     await supabaseConta().auth.signOut({ scope: "local" });
     setEstado({ fase: "sem_sessao" });
-  }, [acabarPin]);
+  }, [acabarPin, estado]);
 
   const entrarComPin = useCallback(async (s: SessaoPin) => {
     // Uma conta com palavra-passe que tenha ficado aberta neste aparelho sai primeiro (só aqui).
@@ -207,6 +240,16 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
       {children}
     </Ctx.Provider>
   );
+}
+
+/** O utilizador da sessão guardada no aparelho (sem a validar), para abrir sem internet. */
+function utilizadorGuardado(): string | null {
+  try {
+    const s = JSON.parse(localStorage.getItem("boss-restaurante") ?? "null") as { user?: { id?: string } } | null;
+    return s?.user?.id ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function useSessao(): Sessao {

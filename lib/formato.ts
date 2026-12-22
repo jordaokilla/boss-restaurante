@@ -41,3 +41,8 @@ export const FORMA = { numerario: "Numerário", multicaixa: "Multicaixa", transf
 export function nomeDoPedido(p: { tipo: "mesa" | "balcao"; mesa_nome: string | null; numero: number }): string {
   return p.tipo === "mesa" ? `Mesa ${p.mesa_nome}` : `Balcão ${p.numero}`;
 }
+
+/** «1 artigo», «3 artigos». */
+export function plural(n: number, um: string, varios: string): string {
+  return n === 1 ? `1 ${um}` : `${n} ${varios}`;
+}

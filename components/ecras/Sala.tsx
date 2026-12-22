@@ -1,8 +1,10 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { BellRing, Plus } from "lucide-react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { BellRing, CloudOff, Plus } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
+import { CHAVES, abrirLocal, comCopia, ir, nomeLocal, ouvirLocais, pedidosLocais, type PedidoLocal } from "@/lib/semRede";
+import { useLigacao } from "@/lib/sem-rede/react";
 import { useAgora, useAoVivo } from "@/lib/aoVivo";
 import { ha, hora, kz, nomeDoPedido } from "@/lib/formato";
 import type { Eu, MesaSala, PedidoResumo, Reserva, Sala as SalaT } from "@/lib/tipos";
@@ -25,8 +27,25 @@ function reservaDaMesa(mesa: string, reservas: Reserva[], agora: number): Reserv
   });
 }
 
-function CartaoMesa({ mesa, agora, onAbrir, ocupado, reserva }: { mesa: MesaSala; agora: number; onAbrir: () => void; ocupado: boolean; reserva?: Reserva }) {
+const SEM_LOCAIS: PedidoLocal[] = [];
+const totalLocal = (l: PedidoLocal) => [...l.por_enviar, ...l.enviados.flatMap((e) => e.linhas)].reduce((s, x) => s + x.preco * x.quantidade, 0);
+
+function CartaoMesa({ mesa, agora, onAbrir, ocupado, reserva, local }: { mesa: MesaSala; agora: number; onAbrir: () => void; ocupado: boolean; reserva?: Reserva; local?: PedidoLocal }) {
   const p = mesa.pedido;
+  if (local) {
+    // Aberta ou com artigos lançados neste aparelho sem internet.
+    return (
+      <button type="button" onClick={onAbrir} disabled={ocupado} className="relative flex min-h-[104px] flex-col justify-between rounded-2xl border border-accent bg-accent-soft p-3 text-left transition active:scale-[0.98] disabled:opacity-60">
+        <span className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-strong text-on-strong" aria-hidden><CloudOff size={13} /></span>
+        <span className="font-display text-xl leading-none font-bold">{mesa.nome}</span>
+        <span className="space-y-0.5">
+          <span className="block text-xs font-bold text-accent-text">Neste aparelho</span>
+          <span className="block text-xs font-semibold text-accent-text">{kz((p?.total ?? 0) + totalLocal(local))}</span>
+          <span className="block text-xs text-muted">{local.por_enviar.length > 0 ? "Por enviar" : "Sem internet"}</span>
+        </span>
+      </button>
+    );
+  }
   const conta = p?.estado === "conta_pedida";
   const alerta = p ? avisos(p) : [];
   const cls = !p ? "border-line bg-surface"
@@ -75,10 +94,16 @@ export function Sala({ eu }: { eu: Eu }) {
   const [area, setArea] = useState<string | null>(null);
   const [aAbrir, setAAbrir] = useState<string | null>(null);
   const [reservas, setReservas] = useState<Reserva[]>([]);
+  const [copiaEm, setCopiaEm] = useState<number | null>(null);
+  const ligado = useLigacao();
+  const locais = useSyncExternalStore(ouvirLocais, pedidosLocais, () => SEM_LOCAIS);
 
   const carregar = useCallback(async () => {
     try {
-      setSala(await api.sala());
+      // Sem internet, a última sala guardada neste aparelho (com a hora da cópia).
+      const r = await comCopia(CHAVES.sala, api.sala);
+      setSala(r.dados);
+      setCopiaEm(r.copiaEm);
       setErro(null);
     } catch (err) {
       setErro(mensagem(err));
@@ -96,6 +121,19 @@ export function Sala({ eu }: { eu: Eu }) {
     return () => clearTimeout(t);
   }, [carregar]);
   useAoVivo(eu.company_id, carregar);
+  // A ligação voltou: a sala verdadeira (com o que os outros aparelhos fizeram).
+  useEffect(() => {
+    if (!ligado || copiaEm === null) return;
+    const t = setTimeout(() => void carregar(), 1500);
+    return () => clearTimeout(t);
+  }, [ligado, copiaEm, carregar]);
+
+  /** Sem internet: a mesa (ou a venda ao balcão) abre neste aparelho, e fica só nele até a ligação voltar. */
+  async function abrirSemRede(mesa: MesaSala | null) {
+    setAAbrir(mesa?.id ?? "balcao");
+    const l = await abrirLocal({ mesa: mesa?.id ?? null, mesa_nome: mesa?.nome ?? null, existente: mesa?.pedido?.id ?? null });
+    ir(router, `/mesa?l=${l.id}`);
+  }
 
   async function abrir(fn: () => Promise<string>, chave: string) {
     setAAbrir(chave);
@@ -121,6 +159,8 @@ export function Sala({ eu }: { eu: Eu }) {
   const actual = areas.find((a) => a.id === area) ?? areas[0];
   const ocupadas = areas.flatMap((a) => a.mesas).filter((m) => m.pedido).length;
   const semMesas = areas.every((a) => a.mesas.length === 0);
+  const balcaoLocal = locais.filter((l) => l.tipo === "balcao");
+  const localDe = (m: MesaSala) => locais.find((l) => l.mesa === m.id || (m.pedido && l.pedido === m.pedido.id));
 
   return (
     <div className="space-y-5">
@@ -129,7 +169,7 @@ export function Sala({ eu }: { eu: Eu }) {
           <h1 className="h-title">Sala</h1>
           <p className="text-sm text-muted">{ocupadas === 1 ? "1 mesa ocupada" : `${ocupadas} mesas ocupadas`}</p>
         </div>
-        <button type="button" className="btn btn-strong" disabled={aAbrir !== null || eu.modulo === "suspenso"} onClick={() => abrir(api.abrirBalcao, "balcao")}>
+        <button type="button" className="btn btn-strong" disabled={aAbrir !== null || eu.modulo === "suspenso"} onClick={() => (ligado ? abrir(api.abrirBalcao, "balcao") : abrirSemRede(null))}>
           <Plus size={18} aria-hidden />
           Venda ao balcão
         </button>
@@ -137,12 +177,33 @@ export function Sala({ eu }: { eu: Eu }) {
 
       {erro && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">{erro}</p>}
 
+      {copiaEm !== null && (
+        <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
+          A mostrar a sala guardada às {hora(new Date(copiaEm).toISOString())}. O que os outros aparelhos fizeram depois só aparece quando a ligação voltar.
+        </p>
+      )}
+
+      {balcaoLocal.length > 0 && (
+        <section aria-label="Vendas ao balcão feitas neste aparelho sem internet">
+          <h2 className="mb-2 text-xs font-bold tracking-wider text-muted uppercase">Balcão neste aparelho</h2>
+          <div className="flex flex-wrap gap-2">
+            {balcaoLocal.map((l) => (
+              <button key={l.id} type="button" onClick={() => ir(router, `/mesa?l=${l.id}`)} className="card flex items-center gap-3 border-accent px-4 py-3 text-left">
+                <CloudOff size={15} aria-hidden className="text-accent-text" />
+                <span className="font-display font-bold">{nomeLocal(l)}</span>
+                <span className="text-sm text-muted">{kz(totalLocal(l))}{l.por_enviar.length > 0 ? " · por enviar" : ""}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {sala.balcao.length > 0 && (
         <section aria-label="Pedidos de balcão em curso">
           <h2 className="mb-2 text-xs font-bold tracking-wider text-muted uppercase">Balcão em curso</h2>
           <div className="flex flex-wrap gap-2">
             {sala.balcao.map((p) => (
-              <button key={p.id} type="button" onClick={() => router.push(`/mesa?p=${p.id}`)} className="card flex items-center gap-3 px-4 py-3 text-left hover:border-muted">
+              <button key={p.id} type="button" onClick={() => ir(router, `/mesa?p=${p.id}`)} className="card flex items-center gap-3 px-4 py-3 text-left hover:border-muted">
                 <span className="font-display font-bold">{nomeDoPedido(p)}</span>
                 <span className="text-sm text-muted">{kz(p.total)} · {ha(p.aberto_em, agora)}</span>
               </button>
@@ -178,7 +239,13 @@ export function Sala({ eu }: { eu: Eu }) {
                 agora={agora}
                 ocupado={aAbrir !== null}
                 reserva={m.pedido ? undefined : reservaDaMesa(m.id, reservas, agora)}
-                onAbrir={() => (m.pedido ? router.push(`/mesa?p=${m.pedido.id}`) : abrir(() => api.abrirMesa(m.id), m.id))}
+                local={localDe(m)}
+                onAbrir={() => {
+                  const l = localDe(m);
+                  if (l) return ir(router, l.pedido && l.id === l.pedido ? `/mesa?p=${l.pedido}` : `/mesa?l=${l.id}`);
+                  if (m.pedido) return ir(router, `/mesa?p=${m.pedido.id}`);
+                  return ligado ? abrir(() => api.abrirMesa(m.id), m.id) : abrirSemRede(m);
+                }}
               />
             ))}
           </div>

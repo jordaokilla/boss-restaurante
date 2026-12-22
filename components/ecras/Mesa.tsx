@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, Minus, Plus, Smartphone } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { useAoVivo } from "@/lib/aoVivo";
@@ -11,6 +11,9 @@ import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { BotaoTalao } from "@/components/BotaoTalao";
 import { Miniatura } from "@/components/Miniatura";
+import { CHAVES, comCopia, ouvirLocais, pedidoLocal } from "@/lib/semRede";
+import { useLigacao } from "@/lib/sem-rede/react";
+import { MesaSemRede } from "./MesaSemRede";
 
 const COR_ESTADO: Record<Linha["estado"], string> = {
   por_confirmar: "text-accent-text",
@@ -115,7 +118,8 @@ export function Mesa({ eu }: { eu: Eu }) {
   const carregar = useCallback(async () => {
     if (!id) return;
     try {
-      setPedido(await api.pedido(id));
+      // Guarda a cópia do pedido, para a mesa se ver neste aparelho se a internet cair.
+      setPedido((await comCopia(CHAVES.pedido(id), () => api.pedido(id))).dados);
     } catch (err) {
       setErro(mensagem(err));
     }
@@ -123,7 +127,7 @@ export function Mesa({ eu }: { eu: Eu }) {
   useEffect(() => {
     const t = setTimeout(() => {
       carregar();
-      api.menu().then(setMenu).catch((err) => setErro(mensagem(err)));
+      comCopia(CHAVES.menu, api.menu).then((r) => setMenu(r.dados)).catch((err) => setErro(mensagem(err)));
     }, 0);
     return () => clearTimeout(t);
   }, [carregar]);
@@ -353,6 +357,21 @@ export function Mesa({ eu }: { eu: Eu }) {
  * de outra mesa abria com o resultado da anterior («Conta fechada») em vez do pagamento.
  */
 export function PaginaMesa() {
-  const chave = useSearchParams().get("p") ?? "";
-  return <Moldura papeis={["gerente", "empregado"]}>{(eu) => <Mesa key={chave} eu={eu} />}</Moldura>;
+  const params = useSearchParams();
+  const chave = params.get("l") ?? params.get("p") ?? "";
+  return <Moldura papeis={["gerente", "empregado"]}>{(eu) => <EcraMesa key={chave} eu={eu} />}</Moldura>;
+}
+
+/**
+ * Sem internet, ou num pedido aberto neste aparelho sem internet (/mesa?l=…), ou com artigos ainda por enviar feitos
+ * sem internet: a mesa trabalha no aparelho (MesaSemRede). Com ligação e nada pendente, o ecrã de sempre.
+ */
+function EcraMesa({ eu }: { eu: Eu }) {
+  const params = useSearchParams();
+  const local = params.get("l");
+  const pedido = params.get("p");
+  const ligado = useLigacao();
+  const doAparelho = useSyncExternalStore(ouvirLocais, () => pedidoLocal(local ?? pedido), () => null);
+  if (local || !ligado || (doAparelho && doAparelho.por_enviar.length > 0)) return <MesaSemRede eu={eu} local={local} pedido={pedido} />;
+  return <Mesa eu={eu} />;
 }

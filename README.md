@@ -91,10 +91,35 @@ A réplica não tem os gatilhos reais do BOSS (numeração, hash, stock, AGT). E
 
 A aplicação instala-se no telemóvel e no computador («Adicionar ao ecrã principal» / «Instalar»): manifesto em
 `public/manifest.webmanifest`, ícones `public/icone-*.png`, service worker em `/progressier.js`
-(`app/progressier.js/route.ts`, registado por `components/ServiceWorker.tsx`). Sem rede, mostra `public/offline.html`;
-nada do restaurante fica guardado no aparelho.
+(`app/progressier.js/route.ts`, registado por `components/ServiceWorker.tsx`). A aplicação abre sem rede (ver «Sem internet» abaixo);
+só sem cópia da página mostra `public/offline.html`.
 
 Para ligar o Progressier (notificações push): criar a aplicação no painel do Progressier com o domínio rest.boss.ao,
 pôr o código dela na variável `NEXT_PUBLIC_PROGRESSIER_ID` da Vercel (produção) e publicar de novo. A aplicação passa
 a usar o manifesto e o script do Progressier (só pode haver um manifesto) e o `/progressier.js` importa o service worker
 dele. Antes, confirmar que os endereços em `lib/config.ts` (`PROGRESSIER`) são os do código que o painel dá.
+
+## Sem internet
+
+Quando a internet cai, a sala e a mesa continuam a trabalhar no aparelho (peça comum `lib/sem-rede/`, copiada do
+BOSS Hotel tal como está; a ligação ao restaurante vive em `lib/semRede.ts`):
+
+- A sala, o menu e cada pedido visto ficam em cópia no aparelho (IndexedDB), por restaurante (empresa e casa).
+- O empregado abre a mesa ou a venda ao balcão **neste aparelho**, junta os artigos e envia: o aparelho imprime o
+  talão da cozinha e do bar (`lib/imprimirPedido.ts`, «não é factura») e guarda o envio numa fila, com um número único.
+  Cada mesa fica num só aparelho durante a falha; se dois aparelhos abrirem a mesma, a base junta os artigos e avisa.
+- O ecrã da cozinha não recebe nada durante a falha: a cozinha trabalha com o papel. Os artigos enviados sem internet
+  entram na base como «servido», para não aparecerem outra vez no ecrã da cozinha.
+- **Sem internet não se fecham contas nem se emitem facturas** (as regras da AGT para facturar em contingência ainda
+  não estão confirmadas). A venda ao balcão fica em «Balcão» na sala e a factura emite-se quando a ligação voltar.
+- Quando a ligação volta, a fila envia tudo por ordem para `restaurante.pedido_sem_rede` (migração
+  `20270424090000_restaurante_sem_rede.sql` do appbossao), que nunca faz o mesmo envio duas vezes. A faixa mostra o que
+  chegou e o que precisa de atenção (mesa junta noutro aparelho, preço mudado, artigo que saiu do menu).
+- A entrada com PIN não funciona sem internet: só continua quem já estava dentro, enquanto o bilhete valer.
+
+Provas no navegador, com a base simulada (não toca em nenhuma base):
+
+```bash
+npx next build && npx next start -p 3100
+node base-de-testes/sem-rede/provas_navegador.mjs /tmp/capturas
+```

@@ -1,11 +1,20 @@
 "use client";
 import { emSessaoPin, supabase, supabaseConta, supabasePublico } from "./supabase";
-import type { Caixa, Casa, EstadoDoMeuPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, Sala, Talao } from "./tipos";
+import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
+import type { Caixa, Casa, EstadoDoMeuPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
+
+export const SEM_LIGACAO = "Sem ligação ao servidor. Verifique a internet e tente de novo.";
+
+/** A falha é de rede (sem internet, servidor fora de alcance), e não uma resposta da base. */
+export function eFalhaDeRede(err: unknown): boolean {
+  const m = err && typeof err === "object" && "message" in err ? String((err as { message: unknown }).message) : String(err ?? "");
+  return !m || m === SEM_LIGACAO || /fetch|network|Failed to|Load failed/i.test(m);
+}
 
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
 export function mensagem(err: unknown): string {
   const m = err && typeof err === "object" && "message" in err ? String((err as { message: unknown }).message) : "";
-  if (!m || /fetch|network|Failed to|Load failed/i.test(m)) return "Sem ligação ao servidor. Verifique a internet e tente de novo.";
+  if (!m || /fetch|network|Failed to|Load failed/i.test(m)) return SEM_LIGACAO;
   if (/JWT|token/i.test(m)) return "A sessão terminou. Entre de novo.";
   return m;
 }
@@ -16,7 +25,17 @@ export const PIN_TERMINOU = "boss:pin-terminou";
 export const PEDIDO_ENVIADO = "boss:pedido-enviado";
 
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase().schema("restaurante").rpc(fn, args);
+  let resposta;
+  try {
+    resposta = await supabase().schema("restaurante").rpc(fn, args);
+  } catch (err) {
+    if (eFalhaDeRede(err)) marcarSemRede();
+    throw new Error(mensagem(err));
+  }
+  const { data, error } = resposta;
+  // A peça «sem internet» (lib/sem-rede) sabe assim se há ligação, sem esperar pela sonda.
+  if (error && eFalhaDeRede(error)) marcarSemRede();
+  else marcarLigado();
   if (error) {
     // restaurante._pin_pre_request responde PT401 quando o bilhete do PIN já não vale.
     if (emSessaoPin() && (error.code === "PT401" || /JWT|token/i.test(error.message ?? ""))) {
@@ -110,6 +129,15 @@ export const api = {
   quartosHospedados: () => rpc<QuartoHospedado[]>("quartos_hospedados"),
   contaParaQuarto: (pedido: string, reserva: string) => rpc<{ quarto: string; hospede: string; total: number; fechado: boolean }>("conta_para_quarto", { p_pedido: pedido, p_reserva: reserva }),
   contaDoQuartoDesfazer: (pedido: string) => rpc<unknown>("conta_do_quarto_desfazer", { p_pedido: pedido }),
+  /**
+   * Os artigos que este aparelho enviou para a cozinha sem internet (lib/semRede.ts). A base nunca faz o mesmo envio
+   * duas vezes (`envio`), junta-os ao pedido certo e responde «feito», «aviso» (ficou, mas não exactamente) ou «recusado».
+   */
+  pedidoSemRede: (a: { envio: string; local: string; pedido: string | null; mesa: string | null; pessoas: number | null; linhas: { item: string; nome: string; quantidade: number; nota: string | null; preco: number }[]; feitaEm: string; aparelho: string }) =>
+    rpc<RespostaSemRede>("pedido_sem_rede", {
+      p_envio: a.envio, p_local: a.local, p_pedido: a.pedido, p_mesa: a.mesa, p_pessoas: a.pessoas, p_linhas: a.linhas,
+      p_feita_em: a.feitaEm, p_aparelho: a.aparelho,
+    }),
   contaQuartoDe: (pedido: string) => rpc<{ quarto: string; hospede: string; total: number; criado_em: string } | null>("conta_quarto_de", { p_pedido: pedido }),
 };
 
