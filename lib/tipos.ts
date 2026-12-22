@@ -245,3 +245,17 @@ export interface ListaDeTerminais {
   desbloqueios: { quando: string; accao: "desbloqueado" | "terminal_desbloqueado"; pessoa: string | null; por: string | null; terminal: string | null }[];
   equipa: PessoaDoPin[];
 }
+
+/** A resposta da base a um envio feito sem internet (restaurante.pedido_sem_rede). */
+export interface RespostaSemRede {
+  envio: string;
+  estado: "feito" | "aviso" | "recusado";
+  mensagem: string | null;
+  pedido_id: string | null;
+  numero: number | null;
+  mesa_nome: string | null;
+  linhas: number;
+  feita_em: string;
+  recebido_em: string;
+  repetido: boolean;
+}

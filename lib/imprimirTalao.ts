@@ -61,7 +61,10 @@ function imprimeNaMoldura(): boolean {
 }
 
 async function ficheiroDoTalao(dados: ReceiptData, largura: ReceiptWidth): Promise<File> {
-  const html = buildReceiptHtml(dados, largura);
+  return ficheiroDoHtml(buildReceiptHtml(dados, largura), largura, `Talao ${String(dados.invoice?.full_number ?? "documento")}.pdf`);
+}
+
+async function ficheiroDoHtml(html: string, largura: ReceiptWidth, nomeDoFicheiro: string): Promise<File> {
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${Math.round(largura * 3.78)}px;height:200px;border:0`;
@@ -85,7 +88,7 @@ async function ficheiroDoTalao(dados: ReceiptData, largura: ReceiptWidth): Promi
     const altura = Math.max(40, (largura * h) / w);
     const pdf = new jsPDF({ unit: "mm", format: [largura, altura], orientation: "portrait" });
     pdf.addImage(img, "JPEG", 0, 0, largura, altura);
-    const nome = `Talao ${String(dados.invoice?.full_number ?? "documento")}.pdf`.replace(/[\\/:*?"<>|]/g, "-");
+    const nome = nomeDoFicheiro.replace(/[\\/:*?"<>|]/g, "-");
     return new File([pdf.output("blob")], nome, { type: "application/pdf" });
   } finally {
     frame.remove();
@@ -124,4 +127,21 @@ export async function imprimirTalao(factura: string, largura: ReceiptWidth = 80)
   const dados = await dadosDoTalao(factura);
   if (imprimeNaMoldura()) imprimirNaMoldura(buildReceiptHtml(dados, largura));
   else await partilhar(await ficheiroDoTalao(dados, largura));
+}
+
+/**
+ * Imprime um papel qualquer feito no aparelho (o talão da cozinha sem internet, lib/imprimirPedido.ts), pelo mesmo
+ * caminho do talão da factura. Não precisa de rede: no iPhone, o PDF faz-se com os ficheiros que o aparelho já guardou
+ * (lib/semRede.ts pede-os com antecedência).
+ */
+export async function imprimirHtml(html: string, largura: ReceiptWidth, nomeDoFicheiro: string): Promise<void> {
+  if (imprimeNaMoldura()) imprimirNaMoldura(html);
+  else await partilhar(await ficheiroDoHtml(html, largura, nomeDoFicheiro));
+}
+
+/** No iPhone e na aplicação instalada o talão segue em PDF: estes ficheiros têm de estar no aparelho antes de a rede cair. */
+export function prepararImpressaoSemRede() {
+  if (imprimeNaMoldura()) return;
+  void import("html-to-image").catch(() => undefined);
+  void import("jspdf").catch(() => undefined);
 }

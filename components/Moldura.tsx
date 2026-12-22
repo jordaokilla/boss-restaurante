@@ -11,6 +11,7 @@ import { useSessao } from "@/lib/sessao";
 import { podeMudarDeCasa, precisaEscolherCasa, semEstabelecimento } from "@/lib/casas";
 import type { Eu, Papel } from "@/lib/tipos";
 import { BotaoCasa, ListaDeCasas } from "./EscolherCasa";
+import { FaixaSemRede } from "./FaixaSemRede";
 
 export function Carregar({ texto = "A carregar…" }: { texto?: string }) {
   return <div className="flex min-h-[50vh] items-center justify-center text-sm text-muted" role="status">{texto}</div>;
@@ -167,7 +168,7 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
       <header className="sticky top-0 z-30 border-b border-line bg-surface print:hidden">
         <div className="container-x flex h-14 items-center justify-between gap-3">
           <Link href={inicioDe(eu)} className="flex min-w-0 items-center gap-2.5">
-            <Image src="/boss.png" alt="BOSS" width={96} height={96} className="h-8 w-8 rounded-lg" />
+            <Image src="/boss.png" alt="BOSS" width={96} height={96} className="h-8 w-8 rounded-lg" unoptimized />
             <span className="min-w-0">
               <span className="block truncate font-display text-[15px] leading-tight font-bold">{eu.restaurante?.nome ?? "Restaurante"}</span>
               <span className="block truncate text-xs leading-tight text-muted">{eu.nome} · {PAPEL[eu.papel]}</span>
@@ -203,6 +204,7 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
         </div>
         <Navegacao eu={eu} />
       </header>
+      <FaixaSemRede papel={eu.papel} comPin={comPin} />
       {eu.modulo === "suspenso" && (
         <div className="border-b border-line bg-danger-soft print:hidden" role="status">
           <p className="container-x py-2.5 text-sm font-medium text-danger">
