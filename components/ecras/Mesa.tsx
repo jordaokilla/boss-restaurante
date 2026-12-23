@@ -69,18 +69,26 @@ function EditarLinha({ linha, gerente, onFeito, onFechar }: { linha: Linha; gere
     );
   }
 
+  // O empregado anula o que a estação ainda não começou; o que já começou (ou está pronto, ou foi servido), só o gerente.
+  const podeAnular = gerente || linha.estado === "enviado";
+  const porEntregar = (linha.estado === "enviado" || linha.estado === "a_preparar" || linha.estado === "pronto") && linha.facturada < linha.quantidade;
   return (
     <div className="space-y-4">
       <p className="text-[15px] text-muted">
-        {quantidade(linha.quantidade)} × {linha.nome} já foi {linha.estado === "por_confirmar" ? "pedido pelo cliente" : "enviado"}.
-        {!gerente && " Só o gerente o pode anular."}
+        {quantidade(linha.quantidade)} × {linha.nome} {linha.estado === "por_confirmar" ? "foi pedido pelo cliente" : linha.estado === "servido" ? "já foi servido" : linha.estado === "pronto" ? "está pronto" : linha.estado === "a_preparar" ? "está a ser preparado" : "já foi enviado"}.
+        {!podeAnular && linha.estado !== "por_confirmar" && " A estação já o começou: só o gerente o pode anular."}
       </p>
-      {gerente && (
+      {porEntregar && (
+        <button type="button" className="btn btn-strong w-full" disabled={ocupado} onClick={() => correr(() => api.avancar([linha.id], "servido"))}>
+          Já foi à mesa: marcar como servido
+        </button>
+      )}
+      {podeAnular && linha.estado !== "por_confirmar" && linha.facturada === 0 && (
         <>
           <div>
             <label className="field-label" htmlFor="l-motivo">Motivo da anulação</label>
             <input id="l-motivo" className="field" placeholder="Cliente desistiu, erro no pedido…" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={200} />
-            <p className="hint">Fica registado com o seu nome.</p>
+            <p className="hint">Fica registado com o seu nome.{linha.estado !== "enviado" ? " A estação recebe o aviso de que foi anulado." : ""}</p>
           </div>
           {erro && <p className="text-sm font-medium text-danger" role="alert">{erro}</p>}
           <button type="button" className="btn btn-danger w-full" disabled={ocupado || motivo.trim().length < 3} onClick={() => correr(() => api.anularLinha(linha.id, motivo))}>Anular este artigo</button>
@@ -150,6 +158,9 @@ export function Mesa({ eu }: { eu: Eu }) {
   const doCliente = linhas.filter((l) => l.estado === "por_confirmar");
   const activas = linhas.filter((l) => l.estado !== "por_confirmar" && l.estado !== "anulado");
   const prontas = linhas.filter((l) => l.estado === "pronto");
+  // Enviados e ainda não servidos nem pagos: numa mesa, a conta só fecha depois de irem todos à mesa (ou de se anularem).
+  const porEntregar = linhas.filter((l) => (l.estado === "enviado" || l.estado === "a_preparar" || l.estado === "pronto") && l.facturada < l.quantidade);
+  const naoProntas = porEntregar.filter((l) => l.estado !== "pronto");
   const anuladas = linhas.filter((l) => l.estado === "anulado" && l.origem === "equipa");
 
   if (!id) return <p className="text-muted">Pedido em falta.</p>;
@@ -168,7 +179,9 @@ export function Mesa({ eu }: { eu: Eu }) {
   const cat = menu?.find((c) => c.id === categoria) ?? menu?.[0];
   // Só se reserva o lugar da fotografia quando algum artigo da categoria a tem; sem fotos, os botões ficam como antes.
   const comFotos = !!cat?.itens.some((a) => a.foto);
-  const podeFechar = pedido.total > 0 && pedido.por_enviar === 0 && pedido.por_confirmar === 0;
+  const faltaEntregar = pedido.tipo === "mesa" ? porEntregar.length : 0;
+  const podeFechar = pedido.total > 0 && pedido.por_enviar === 0 && pedido.por_confirmar === 0 && faltaEntregar === 0;
+  const podePedirConta = pedido.total > 0 && pedido.por_enviar === 0 && pedido.por_confirmar === 0;
 
   return (
     <div className="space-y-4 pb-28">
@@ -182,9 +195,30 @@ export function Mesa({ eu }: { eu: Eu }) {
               {pedido.estado === "conta_pedida" && " · conta pedida"}
             </p>
             {emCurso && pedido.codigo_visita && (
-              <p className="mt-1 text-sm">
-                Código para o cliente pedir pelo telemóvel: <strong className="font-display text-base tracking-[0.2em]">{pedido.codigo_visita}</strong>
-              </p>
+              <div className="mt-1 text-sm">
+                <p>
+                  Código para o cliente pedir pelo telemóvel: <strong className="font-display text-base tracking-[0.2em]">{pedido.codigo_visita}</strong>
+                </p>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-muted">
+                  <span>{!pedido.telemoveis ? "Nenhum telemóvel entrou ainda." : pedido.telemoveis === 1 ? "1 telemóvel entrou nesta mesa." : `${pedido.telemoveis} telemóveis entraram nesta mesa.`}</span>
+                  <button
+                    type="button"
+                    className="font-semibold text-ink underline underline-offset-2 disabled:opacity-50"
+                    disabled={ocupado}
+                    onClick={() => {
+                      if (!window.confirm("Mudar o código desta mesa? Os telemóveis que entraram deixam de poder pedir. Dê o código novo só a quem está sentado nesta mesa.")) return;
+                      void correr(() => api.codigoNovo(pedido.id));
+                    }}
+                  >
+                    Mudar o código
+                  </button>
+                </p>
+                {pedido.codigo_fechado && (
+                  <p className="mt-1 rounded-lg bg-danger-soft px-3 py-2 font-medium text-danger" role="alert">
+                    Alguém tentou entrar nesta mesa com códigos errados. Mude o código e dê o novo só a quem está sentado aqui.
+                  </p>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -309,6 +343,28 @@ export function Mesa({ eu }: { eu: Eu }) {
               Marcar {prontas.length === 1 ? "1 artigo pronto como servido" : `${prontas.length} artigos prontos como servidos`}
             </button>
           )}
+          {emCurso && faltaEntregar > 0 && (
+            <div className="rounded-2xl border border-line bg-surface p-4" role="status">
+              <p className="text-[15px] font-semibold">{faltaEntregar === 1 ? "Falta entregar 1 artigo" : `Faltam entregar ${faltaEntregar} artigos`}</p>
+              <p className="mt-1 text-sm text-muted">
+                A conta da mesa só fecha depois de tudo servido. Se o cliente já não quer algum artigo, toque nele e anule-o.
+              </p>
+              {naoProntas.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm mt-3 w-full"
+                  disabled={ocupado}
+                  onClick={() => {
+                    const nomes = naoProntas.map((l) => `${quantidade(l.quantidade - l.facturada)} × ${l.nome}`).join("\n");
+                    if (!window.confirm(`A estação ainda não marcou estes artigos como prontos:\n\n${nomes}\n\nJá foram todos à mesa?`)) return;
+                    void correr(() => api.avancar(porEntregar.map((l) => l.id), "servido"));
+                  }}
+                >
+                  Já foi tudo à mesa: marcar {faltaEntregar === 1 ? "como servido" : `os ${faltaEntregar} como servidos`}
+                </button>
+              )}
+            </div>
+          )}
           {anuladas.length > 0 && (
             <details className="text-sm text-muted">
               <summary className="cursor-pointer">{anuladas.length === 1 ? "1 artigo anulado" : `${anuladas.length} artigos anulados`}</summary>
@@ -336,7 +392,7 @@ export function Mesa({ eu }: { eu: Eu }) {
             ) : (
               <>
                 {pedido.estado === "aberto" && pedido.tipo === "mesa" ? (
-                  <button type="button" className="btn btn-ghost" disabled={ocupado || !podeFechar} onClick={() => correr(() => api.pedirConta(pedido.id))}>Pedir conta</button>
+                  <button type="button" className="btn btn-ghost" disabled={ocupado || !podePedirConta} onClick={() => correr(() => api.pedirConta(pedido.id))}>Pedir conta</button>
                 ) : <span />}
                 <button type="button" className="btn btn-strong" disabled={ocupado || !podeFechar} onClick={() => router.push(`/conta?p=${pedido.id}`)}>Fechar conta · {kz(pedido.total)}</button>
               </>

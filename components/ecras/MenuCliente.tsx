@@ -35,6 +35,20 @@ function guardarChave(codigo: string, chave: string | null) {
   }
 }
 
+// Um identificador deste telemóvel (aleatório, sem dados da pessoa): o empregado vê quantos telemóveis entraram na mesa.
+function aparelho(): string | null {
+  try {
+    let id = window.localStorage.getItem("boss-rest:aparelho");
+    if (!id) {
+      id = crypto.randomUUID().replace(/-/g, "");
+      window.localStorage.setItem("boss-rest:aparelho", id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
 function Centro({ titulo, texto }: { titulo: string; texto: string }) {
   return (
     <div className="flex min-h-screen items-center justify-center px-5">
@@ -60,6 +74,8 @@ export function MenuCliente() {
   const chave = useRef<string | null>(null);
   const [visita, setVisita] = useState("");
   const [erroVisita, setErroVisita] = useState<string | null>(null);
+  // Este telemóvel tinha entrado e deixou de poder pedir (o empregado mudou o código, ou a mesa fechou e reabriu).
+  const [saiu, setSaiu] = useState(false);
 
   const lerEstado = useCallback(async () => {
     if (!codigo) return;
@@ -69,6 +85,7 @@ export function MenuCliente() {
       if (e && (e.precisa_codigo || !e.aberta) && chave.current) {
         chave.current = null;
         guardarChave(codigo, null);
+        if (e.precisa_codigo) setSaiu(true);
       }
       setEstado(e);
     } catch {
@@ -142,18 +159,21 @@ export function MenuCliente() {
     setOcupado(true);
     setErroVisita(null);
     try {
-      const r = await publico.entrar(codigo, visita);
+      const r = await publico.entrar(codigo, visita, aparelho());
       if (r.ok) {
         chave.current = r.chave;
         guardarChave(codigo, r.chave);
         setVisita("");
+        setSaiu(false);
         await lerEstado();
       } else if (r.motivo === "fechada") {
         await lerEstado();
       } else {
         setErroVisita(r.motivo === "bloqueado"
           ? "Demasiadas tentativas nesta mesa. Aguarde uns minutos ou peça ajuda ao empregado."
-          : "Código errado. Confirme com o empregado.");
+          : r.motivo === "mudar_codigo"
+            ? "Esta mesa recebeu demasiados códigos errados. Peça ao empregado um código novo."
+            : "Código errado. Confirme com o empregado.");
       }
     } catch (err) {
       setErroVisita(mensagem(err));
@@ -193,9 +213,14 @@ export function MenuCliente() {
 
       {precisaCodigo && (
         <form className="card mt-3 p-4" onSubmit={entrarNaMesa} aria-labelledby="titulo-visita">
-          <h2 id="titulo-visita" className="font-display text-base font-bold">Código da mesa</h2>
+          <h2 id="titulo-visita" className="font-display text-base font-bold">Esta mesa está ocupada</h2>
+          {saiu && (
+            <p className="mt-2 rounded-xl bg-accent-soft px-3 py-2 text-sm font-medium text-accent-text" role="status">
+              O código desta mesa mudou. Se continua sentado aqui, peça o código novo ao empregado.
+            </p>
+          )}
           <p className="mt-1 text-sm text-muted">
-            {menu.pode_pedir ? "Para pedir pelo telemóvel" : "Para chamar o empregado ou acompanhar a conta"}, escreva o código de 4 algarismos desta mesa. O empregado diz-lho.
+            Se está sentado nesta mesa, escreva o código de 4 algarismos que o empregado lhe deu{menu.pode_pedir ? " para pedir pelo telemóvel" : " para chamar o empregado ou acompanhar a conta"}. Sem o código, pode ver o menu, mas não pede nem vê o que a mesa pediu.
           </p>
           <div className="mt-3 flex gap-2">
             <label className="sr-only" htmlFor="visita">Código de 4 algarismos</label>

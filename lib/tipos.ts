@@ -58,6 +58,12 @@ export interface PedidoResumo {
   por_confirmar: number;
   por_enviar: number;
   prontos: number;
+  /** Enviados e ainda não servidos (nem pagos). Numa mesa, a conta só fecha quando isto for 0. */
+  por_entregar?: number;
+  /** Telemóveis que entraram nesta mesa com o código da visita. */
+  telemoveis?: number;
+  /** A visita recebeu demasiados códigos errados: só se entra depois de o empregado mudar o código. */
+  codigo_fechado?: boolean;
 }
 
 export interface MesaSala { id: string; nome: string; lugares: number; pedido: PedidoResumo | null }
@@ -124,11 +130,13 @@ export interface Conta {
   iva: number;
   total: number;
   /** Linhas ainda por pagar, uma a uma, para as facturas separadas. */
-  por_pagar: { id: string; nome: string; nota: string | null; quantidade: number; preco: number }[];
+  por_pagar: { id: string; nome: string; nota: string | null; quantidade: number; preco: number; estado?: EstadoLinha }[];
   facturas: FacturaDoPedido[];
   /** Totais da parte escolhida, quando se pede a conta de uma escolha. */
   parte: { subtotal: number; iva: number; total: number } | null;
   cliente: { id: string; nome: string; nif: string } | null;
+  /** Impressão digital da conta: se mudar entre ver e emitir, a base recusa («A conta mudou entretanto»). */
+  versao?: string;
 }
 
 /** Uma Factura-Recibo já emitida para um pedido (uma só, ou várias nas contas separadas). */
@@ -161,7 +169,7 @@ export interface EstadoPublico {
 }
 
 /** Resposta ao código da visita: a chave que o telemóvel guarda, ou porque não entrou. */
-export type EntradaPublica = { ok: true; chave: string | null } | { ok: false; motivo: "fechada" | "errado" | "bloqueado" };
+export type EntradaPublica = { ok: true; chave: string | null } | { ok: false; motivo: "fechada" | "errado" | "bloqueado" | "mudar_codigo" };
 
 /** Uma saída de dinheiro da gaveta, com o motivo. */
 export interface SaidaCaixa { id: string; valor: number; motivo: string; quando: string; por: string | null }

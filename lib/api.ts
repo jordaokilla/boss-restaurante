@@ -97,11 +97,17 @@ export const api = {
   clienteNovo: (nome: string, nif: string) =>
     rpc<{ id: string; nome: string; nif: string; existia: boolean }>("cliente_novo", { p_nome: nome, p_nif: nif }),
   /** Paga por uma pessoa: `forma`. Dividida: `partes` (somam o total; o servidor confere). */
-  fecharConta: (pedido: string, forma: Forma | null, cliente?: string | null, partes?: Pagamento[] | null) =>
-    rpc<Factura>("fechar_conta", { p_pedido: pedido, p_forma: forma, p_cliente: cliente ?? null, p_partes: partes ?? null }),
+  /**
+   * `versao`: a da conta que a pessoa viu (se mudou entretanto, a base recusa). `tentativa`: a mesma em cada repetição
+   * do mesmo pagamento, para uma resposta perdida na rede não emitir duas facturas.
+   */
+  fecharConta: (pedido: string, forma: Forma | null, cliente?: string | null, partes?: Pagamento[] | null, versao?: string | null, tentativa?: string | null) =>
+    rpc<Factura>("fechar_conta", { p_pedido: pedido, p_forma: forma, p_cliente: cliente ?? null, p_partes: partes ?? null, p_versao: versao ?? null, p_chave: tentativa ?? null }),
   /** Facturas separadas: uma pessoa paga só o que escolheu e leva a sua factura. */
-  facturarParte: (pedido: string, linhas: Escolha[], forma: Forma, cliente?: string | null) =>
-    rpc<Factura>("facturar_parte", { p_pedido: pedido, p_linhas: linhas, p_forma: forma, p_cliente: cliente ?? null }),
+  facturarParte: (pedido: string, linhas: Escolha[], forma: Forma, cliente?: string | null, tentativa?: string | null) =>
+    rpc<Factura>("facturar_parte", { p_pedido: pedido, p_linhas: linhas, p_forma: forma, p_cliente: cliente ?? null, p_chave: tentativa ?? null }),
+  /** Mesa: código novo para o telemóvel; os telemóveis que tinham entrado saem. */
+  codigoNovo: (pedido: string) => rpc<{ codigo: string; sairam: number }>("codigo_novo", { p_pedido: pedido }),
   /** Só na empresa de demonstração: volta a pôr as mesas, o menu e os pedidos de exemplo. */
   demoRepor: () => rpc<Eu>("demo_repor"),
   cancelarPedido: (pedido: string) => rpc<void>("cancelar_pedido", { p_pedido: pedido }),
@@ -170,7 +176,8 @@ export const pinApi = {
 export const publico = {
   menu: (codigo: string) => rpcPublico<MenuPublico | null>("publico_menu", { p_codigo: codigo }),
   /** O cliente escreve o código que o empregado lhe deu; a resposta traz a chave desta visita. */
-  entrar: (codigo: string, visita: string) => rpcPublico<EntradaPublica>("publico_entrar", { p_codigo: codigo, p_visita: visita }),
+  entrar: (codigo: string, visita: string, aparelho: string | null) =>
+    rpcPublico<EntradaPublica>("publico_entrar", { p_codigo: codigo, p_visita: visita, p_aparelho: aparelho }),
   estado: (codigo: string, chave: string | null) => rpcPublico<EstadoPublico | null>("publico_estado", { p_codigo: codigo, p_chave: chave }),
   pedir: (codigo: string, linhas: { item: string; quantidade: number; nota?: string }[], chave: string | null) =>
     rpcPublico<{ linhas: number; confirmacao: boolean }>("publico_pedir", { p_codigo: codigo, p_linhas: linhas, p_chave: chave }),
