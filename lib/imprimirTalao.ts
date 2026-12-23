@@ -48,13 +48,28 @@ function imprimirNaMoldura(html: string) {
   setTimeout(limpar, 5 * 60 * 1000);
 }
 
-/** No iPhone, no iPad e nas aplicações instaladas, `print()` dentro de uma moldura não faz nada. */
+/** Telemóvel ou tablet (iPhone, iPad, Android)? No computador há sempre a janela de impressão do sistema. */
+function eTelemovel(): boolean {
+  try {
+    const ua = navigator.userAgent;
+    const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    return ios || /Android|Mobi/i.test(ua);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * No iPhone, no iPad e nas aplicações instaladas no telemóvel, `print()` dentro de uma moldura não faz nada.
+ * No computador (Windows, Mac, Linux), mesmo com a aplicação instalada, abre-se a janela de impressão e não a de
+ * partilhar (a mesma correcção da Venda rápida, PR 311 do BOSS, e do BOSS Loja).
+ */
 function imprimeNaMoldura(): boolean {
   try {
     const ua = navigator.userAgent;
     const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     const instalada = window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
-    return !ios && !instalada;
+    return !ios && !(instalada && eTelemovel());
   } catch {
     return true;
   }
@@ -97,7 +112,8 @@ async function ficheiroDoHtml(html: string, largura: ReceiptWidth, nomeDoFicheir
 
 async function partilhar(file: File): Promise<void> {
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.share && nav.canShare?.({ files: [file] })) {
+  // No computador a partilha do Windows não imprime: abre-se o PDF, que tem o botão de imprimir.
+  if (eTelemovel() && nav.share && nav.canShare?.({ files: [file] })) {
     try {
       await nav.share({ files: [file], title: file.name });
       return;
