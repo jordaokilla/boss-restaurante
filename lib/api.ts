@@ -1,7 +1,7 @@
 "use client";
 import { emSessaoPin, supabase, supabaseConta, supabasePublico } from "./supabase";
 import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
-import type { Caixa, Casa, EstadoDoMeuPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
+import type { Caixa, Casa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
 
 export const SEM_LIGACAO = "Sem ligação ao servidor. Verifique a internet e tente de novo.";
 
@@ -102,7 +102,7 @@ export const api = {
   /** Só na empresa de demonstração: volta a pôr as mesas, o menu e os pedidos de exemplo. */
   demoRepor: () => rpc<Eu>("demo_repor"),
   cancelarPedido: (pedido: string) => rpc<void>("cancelar_pedido", { p_pedido: pedido }),
-  equipa: () => rpc<{ user_id: string; nome: string; email: string; gere_empresa: boolean; papel: string | null; activo: boolean; casas?: Casa[] }[]>("equipa_lista"),
+  equipa: () => rpc<{ user_id: string; nome: string; email: string; gere_empresa: boolean; papel: string | null; activo: boolean; casas?: Casa[]; sem_pin?: PorqueSemPin | null }[]>("equipa_lista"),
   produtosBoss: (texto?: string) =>
     rpc<{ product_id: string; nome: string; categoria: string | null; foto: string | null; preco: number }[]>("produtos_boss", { p_texto: texto ?? null }),
   /** Reservas de mesa: as de um dia (por omissão, hoje), marcar ou mudar, faltou/cancelada e sentar (abre a mesa). */
