@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { BASE_DE_TESTES } from "@/lib/config";
 import { useSessao } from "@/lib/sessao";
 import { supabaseConta } from "@/lib/supabase";
@@ -23,6 +23,18 @@ export function Entrar() {
   const [senha, setSenha] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+
+  // O Next guarda este ecrã escondido quando se navega para outro (cacheComponents, <Activity>) e mostra-o tal como
+  // estava quando se volta. Sem isto, depois de sair, a pessoa seguinte encontrava o botão preso em «A entrar…», a
+  // palavra-passe da anterior escrita e o formulário em vez da equipa do PIN. Ao esconder, volta tudo ao início.
+  useLayoutEffect(() => () => {
+    setOcupado(false);
+    setEmail("");
+    setSenha("");
+    setErro(null);
+    setComSenha(false);
+    setDesligado(false);
+  }, []);
 
   // Sair a meio (do código ou de um erro) volta ao formulário limpo.
   const voltar = () => {
