@@ -208,7 +208,13 @@ export interface Reserva {
 export interface QuartoHospedado { reserva_id: string; quarto: string; hospede: string; saida: string }
 
 /** O meu PIN (restaurante.pin_estado). `motivo`: porque não pode ter PIN. */
-export interface EstadoDoMeuPin { pode: boolean; tem_pin: boolean; motivo: "gere_empresa" | "sem_equipa" | null }
+/** Porque é que a pessoa não pode ter PIN (restaurante._pin_porque). */
+export interface PorqueSemPin {
+  tipo: "gere_empresa" | "nivel" | "outra_empresa" | "departamento_extra" | "menus" | "contabilista";
+  nivel?: string;
+  departamento?: string | null;
+}
+export interface EstadoDoMeuPin { pode: boolean; tem_pin: boolean; motivo: "gere_empresa" | "sem_equipa" | null; porque?: PorqueSemPin | null }
 
 /** Gestão › Terminais (restaurante.terminais_lista). */
 export interface TerminalDaCasa {

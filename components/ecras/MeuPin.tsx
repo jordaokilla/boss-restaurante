@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, KeyRound } from "lucide-react";
 import { mensagem, pinApi } from "@/lib/api";
 import { pinFraco } from "@/lib/pinRegras";
+import { semPinTexto } from "@/lib/semPin";
 import type { EstadoDoMeuPin } from "@/lib/tipos";
 import { Aviso, Carregar, Moldura } from "@/components/Moldura";
 import { PinTeclado, PontosDoPin } from "@/components/PinTeclado";
@@ -91,7 +92,7 @@ function MeuPin() {
       <Aviso
         titulo="Esta conta não usa PIN"
         texto={estado.motivo === "gere_empresa"
-          ? "Quem gere a empresa ou um departamento no BOSS entra sempre com o email, a palavra-passe e o segundo factor."
+          ? semPinTexto(estado.porque)
           : "Só a equipa do restaurante pode ter PIN. Peça ao gerente para o pôr na equipa, em Gestão › Equipa."}
       />
     );
