@@ -93,6 +93,9 @@ export const api = {
   /** A conta do que falta pagar; com `linhas`, também o total da parte que uma pessoa escolheu. */
   conta: (pedido: string, linhas?: Escolha[] | null) => rpc<Conta>("conta", { p_pedido: pedido, p_linhas: linhas?.length ? linhas : null }),
   clientes: (texto: string) => rpc<{ id: string; nome: string; nif: string }[]>("clientes", { p_texto: texto }),
+  /** Cliente novo do BOSS, só com nome e NIF. Se a empresa já tiver esse NIF, devolve esse cliente (`existia`). */
+  clienteNovo: (nome: string, nif: string) =>
+    rpc<{ id: string; nome: string; nif: string; existia: boolean }>("cliente_novo", { p_nome: nome, p_nif: nif }),
   /** Paga por uma pessoa: `forma`. Dividida: `partes` (somam o total; o servidor confere). */
   fecharConta: (pedido: string, forma: Forma | null, cliente?: string | null, partes?: Pagamento[] | null) =>
     rpc<Factura>("fechar_conta", { p_pedido: pedido, p_forma: forma, p_cliente: cliente ?? null, p_partes: partes ?? null }),

@@ -223,6 +223,21 @@ ok(r.d?.length === 1, "procura o cliente pelo nome");
 r = await joao.rpc("fechar_conta", { p_pedido: balcao, p_forma: "multicaixa", p_cliente: r.d[0].id });
 ok(r.d?.total === 1200 && r.d.invoice_id !== factura1, "venda ao balcão facturada ao cliente com NIF: 1 200 Kz", JSON.stringify(r));
 
+// --- cliente novo no fecho da conta (nome e NIF), sem duplicar
+r = await joao.rpc("cliente_novo", { p_nome: "Maria  dos Santos", p_nif: "005 123 456 la041" });
+ok(r.d?.existia === false && r.d.nif === "005123456LA041" && r.d.nome === "Maria dos Santos", "o empregado cria um cliente com nome e NIF", JSON.stringify(r));
+const maria = r.d?.id;
+r = await joao.rpc("cliente_novo", { p_nome: "", p_nif: "005123456LA041" });
+ok(r.d?.existia === true && r.d.id === maria, "o mesmo NIF devolve o cliente que já existe, sem criar outro", JSON.stringify(r));
+r = await joao.rpc("cliente_novo", { p_nome: "Outro nome", p_nif: "541.000.3284" });
+ok(r.d?.existia === true && r.d.nome === "Sonangol Distribuidora", "um NIF com pontos encontra o cliente do BOSS", JSON.stringify(r));
+ok(/consumidor final/.test((await joao.rpc("cliente_novo", { p_nome: "X", p_nif: "999999999" })).erro ?? ""), "o NIF do consumidor final é recusado");
+ok(/não parece válido/.test((await joao.rpc("cliente_novo", { p_nome: "X", p_nif: "12345" })).erro ?? ""), "um NIF curto é recusado");
+ok(!!(await cozinha.rpc("cliente_novo", { p_nome: "X", p_nif: "5000999999" })).erro, "a cozinha não cria clientes");
+ok(!!(await sem.rpc("cliente_novo", { p_nome: "X", p_nif: "5000999999" })).erro, "quem não é da equipa não cria clientes");
+r = await outro.rpc("cliente_novo", { p_nome: "Maria (outra empresa)", p_nif: "005123456LA041" });
+ok(r.d?.existia === false && r.d.id !== maria, "o mesmo NIF noutra empresa é outro cliente", JSON.stringify(r));
+
 // --- mesa aberta por engano
 const engano = (await joao.rpc("abrir_mesa", { p_mesa: mesa["2"].id })).d;
 await joao.rpc("adicionar", { p_pedido: engano, p_item: artigo["Kitaba"], p_quantidade: 1 });
