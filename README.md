@@ -13,7 +13,7 @@ Aplicação do restaurante para clientes do BOSS: sala e mesas, pedidos, ecrãs 
 Regras que o código segue:
 
 - A aplicação só fala com a base pelas funções do esquema `restaurante` (`lib/api.ts`). Não escreve em tabelas do BOSS.
-- O restaurante toca no BOSS por cinco guichés, todos dentro dessas funções: ler produtos, ler clientes, ler quem é a empresa e a equipa, emitir a Factura-Recibo (o mesmo caminho da Venda rápida) e ler os dados do talão dessa factura.
+- O restaurante toca no BOSS por seis guichés, todos dentro dessas funções: ler produtos, ler clientes, criar um cliente só com nome e NIF no fecho da conta (`cliente_novo`: se a empresa já tiver esse NIF, usa esse cliente e não cria outro), ler quem é a empresa e a equipa, emitir a Factura-Recibo (o mesmo caminho da Venda rápida) e ler os dados do talão dessa factura.
 - O público (menu por QR) só usa as funções `publico_*`, com o código da mesa. Não lê tabelas.
 - O QR da mesa é fixo, por isso não chega para pedir: cada abertura de mesa tem um código de 4 algarismos (`pedidos.codigo_visita`), que o empregado vê no ecrã da mesa e diz ao cliente. O cliente escreve-o uma vez (`publico_entrar`) e o telemóvel guarda a chave dessa visita (`chave_visita`), que segue em `publico_estado`, `publico_pedir` e `publico_chamar`. Sem a chave, o QR só mostra o menu e diz que a mesa está aberta. Oito códigos errados em dez minutos fecham a entrada nessa mesa até a janela acabar; quem já entrou continua. O restaurante pode dispensar o código em Gestão › Definições (`definicoes.codigo_visita`).
 - Preços, IVA e totais calculam-se na base, nunca no navegador.

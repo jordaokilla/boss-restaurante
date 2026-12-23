@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, BedDouble, CheckCircle2, Minus, Plus } from "lucide-react";
+import { ArrowLeft, BedDouble, CheckCircle2, Minus, Plus, UserPlus } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { BASE_DE_TESTES } from "@/lib/config";
 import { emSessaoPin, supabase } from "@/lib/supabase";
@@ -15,10 +15,72 @@ import { BotaoTalao } from "@/components/BotaoTalao";
 
 type Cliente = { id: string; nome: string; nif: string };
 
+/** NIF só com letras e algarismos, como a base o compara (restaurante.cliente_novo). */
+const soNif = (v: string) => v.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+/** O texto da procura parece um NIF (tem algarismos e nenhum espaço entre palavras): vai para o campo NIF do cliente novo. */
+const pareceNif = (v: string) => /[0-9]/.test(v) && soNif(v).length >= 5 && !/[A-Za-zÀ-ÿ]{3,}\s/.test(v);
+
+function ClienteNovo({ inicial, onCriado, onVoltar }: { inicial: string; onCriado: (c: Cliente) => void; onVoltar: () => void }) {
+  const [nome, setNome] = useState(pareceNif(inicial) ? "" : inicial.trim());
+  const [nif, setNif] = useState(pareceNif(inicial) ? soNif(inicial) : "");
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [existia, setExistia] = useState<Cliente | null>(null);
+
+  if (existia) {
+    return (
+      <div className="space-y-3">
+        <p className="rounded-xl bg-accent-soft px-4 py-3 text-[15px] text-accent-text" role="status">
+          Este NIF já é de um cliente do BOSS: <strong>{existia.nome}</strong>. A factura sai em nome dele, sem criar outro.
+        </p>
+        <button type="button" className="btn btn-strong w-full" onClick={() => onCriado(existia)}>Usar {existia.nome}</button>
+        <button type="button" className="btn btn-ghost btn-sm w-full" onClick={() => setExistia(null)}>Voltar</button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setOcupado(true);
+        setErro(null);
+        try {
+          const c = await api.clienteNovo(nome, nif);
+          if (c.existia) setExistia(c);
+          else onCriado(c);
+        } catch (err) {
+          setErro(mensagem(err));
+        } finally {
+          setOcupado(false);
+        }
+      }}
+    >
+      <div>
+        <label className="field-label" htmlFor="cn-nif">NIF</label>
+        <input id="cn-nif" className="field" value={nif} onChange={(e) => setNif(e.target.value)} autoComplete="off" autoCapitalize="characters" autoFocus={!nif} />
+        <p className="hint">10 algarismos numa empresa; o número do bilhete numa pessoa.</p>
+      </div>
+      <div>
+        <label className="field-label" htmlFor="cn-nome">Nome na factura</label>
+        <input id="cn-nome" className="field" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="off" autoFocus={!!nif} />
+      </div>
+      {erro && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">{erro}</p>}
+      <button type="submit" className="btn btn-strong w-full" disabled={ocupado || soNif(nif).length === 0 || nome.trim().length < 2}>
+        {ocupado ? "A guardar…" : "Guardar e usar na factura"}
+      </button>
+      <button type="button" className="btn btn-ghost btn-sm w-full" onClick={onVoltar}>Voltar à procura</button>
+      <p className="hint">Fica nos clientes do BOSS. Se o NIF já lá estiver, usa-se esse cliente.</p>
+    </form>
+  );
+}
+
 function EscolherCliente({ onEscolher }: { onEscolher: (c: Cliente) => void }) {
   const [texto, setTexto] = useState("");
   const [lista, setLista] = useState<Cliente[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [novo, setNovo] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -28,12 +90,14 @@ function EscolherCliente({ onEscolher }: { onEscolher: (c: Cliente) => void }) {
     return () => clearTimeout(t);
   }, [texto]);
 
+  if (novo) return <ClienteNovo inicial={texto} onCriado={onEscolher} onVoltar={() => setNovo(false)} />;
+
   return (
     <div className="space-y-3">
       <div>
         <label className="field-label" htmlFor="cl-texto">Nome ou NIF do cliente</label>
         <input id="cl-texto" className="field" value={texto} onChange={(e) => setTexto(e.target.value)} autoFocus />
-        <p className="hint">Os clientes são os do BOSS. Um cliente novo cria-se em app.boss.ao, em Clientes.</p>
+        <p className="hint">Os clientes são os do BOSS.</p>
       </div>
       {erro && <p className="text-sm font-medium text-danger" role="alert">{erro}</p>}
       {lista && lista.length === 0 && <p className="text-sm text-muted">Nenhum cliente com esse nome ou NIF.</p>}
@@ -49,6 +113,9 @@ function EscolherCliente({ onEscolher }: { onEscolher: (c: Cliente) => void }) {
           ))}
         </ul>
       )}
+      <button type="button" className={`btn w-full ${lista && lista.length === 0 ? "btn-strong" : "btn-ghost"}`} onClick={() => setNovo(true)}>
+        <UserPlus size={17} className="mr-1.5" aria-hidden />Cliente novo
+      </button>
     </div>
   );
 }
