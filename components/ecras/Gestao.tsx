@@ -18,6 +18,7 @@ import { Aparelhos, EstadoPinDaPessoa, usePinDaEquipa } from "@/components/ecras
 import { Miniatura } from "@/components/Miniatura";
 import { Diferenca, quando, ResumoFecho } from "@/components/ecras/Caixa";
 import type { Caixa } from "@/lib/tipos";
+import { semPinCurto } from "@/lib/semPin";
 
 const SEPARADORES = [
   { id: "mesas", nome: "Mesas" },
@@ -431,6 +432,9 @@ function Equipa({ eu }: { eu: Eu }) {
                 (p.casas ?? []).length > 0
                   ? <span className="mt-0.5 flex items-center gap-1 text-xs text-muted"><Store size={12} aria-hidden className="shrink-0" /><span className="truncate">{(p.casas ?? []).map((c) => c.nome).join(", ")}</span></span>
                   : <span className="mt-0.5 block text-xs font-medium text-danger">Sem estabelecimento: ainda não pode entrar</span>
+              )}
+              {p.sem_pin && p.papel && p.activo && (
+                <span className="mt-0.5 block text-xs font-medium text-danger">{semPinCurto(p.sem_pin)}</span>
               )}
               {pinDe.has(p.user_id) && (
                 <EstadoPinDaPessoa p={pinDe.get(p.user_id)!} soLeitura={!!pin.dados?.so_leitura} onMudou={pin.carregar} />
