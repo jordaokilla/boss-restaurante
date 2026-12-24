@@ -14,7 +14,7 @@ import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 import { imprimirPedido } from "./imprimirPedido";
 import { prepararImpressaoSemRede } from "./imprimirTalao";
 import { ambitoActual, apagarCopias, definirAmbito, guardarCopia, lerCopia } from "./sem-rede/copias";
-import { apagarFila, definirFalhaDeRede, definirSessaoTerminada, fazer, filaActual, mudouAmbito, ouvirFila, porEnviar, registarEnviador, type Accao, type RespostaEnvio } from "./sem-rede/fila";
+import { apagarFila, definirFalhaDeRede, definirSessaoTerminada, enfileirar, enviarJa, filaActual, mudouAmbito, ouvirFila, porEnviar, registarEnviador, type Accao, type RespostaEnvio } from "./sem-rede/fila";
 import { definirSonda, estaLigado } from "./sem-rede/ligacao";
 import { lerComCopia } from "./sem-rede/react";
 import type { Artigo, Eu, RespostaSemRede } from "./tipos";
@@ -337,6 +337,17 @@ export async function enviarLocal(id: string, eu: Eu): Promise<{ resposta: Respo
   // Primeiro sai do «por enviar» e fica gravado; um segundo toque já não encontra nada para enviar nem imprimir.
   const marca = `${A_GUARDAR}${em}`;
   await mudarLocal(l.id, (x) => ({ ...x, por_enviar: [], enviados: [...x.enviados, { envio: marca, em, linhas }] }));
+  const n = linhas.reduce((s, x) => s + x.quantidade, 0);
+  // O envio entra na fila ANTES de imprimir: no telemóvel, a impressão abre a partilha do PDF e o sistema pode fechar a
+  // aplicação nesse momento. Assim o envio nunca se perde: segue para o BOSS mesmo que o talão não tenha saído.
+  const accao = await enfileirar<ArgsPedido>("pedido", {
+    local: l.id,
+    pedido: l.pedido,
+    mesa: l.mesa,
+    pessoas: l.pessoas,
+    linhas: linhas.map((x) => ({ item: x.item, nome: x.nome, quantidade: x.quantidade, nota: x.nota, preco: x.preco })),
+  }, `${nomeLocal(l)}: ${n === 1 ? "1 artigo" : `${n} artigos`} para a cozinha`);
+  await mudarLocal(l.id, (x) => ({ ...x, enviados: x.enviados.map((e) => (e.envio === marca ? { ...e, envio: accao.id } : e)) }));
   let erroImpressao: string | null = null;
   try {
     await imprimirPedido({
@@ -351,21 +362,16 @@ export async function enviarLocal(id: string, eu: Eu): Promise<{ resposta: Respo
   } catch (e) {
     erroImpressao = (e as Error)?.message || "Não foi possível imprimir.";
   }
-  const n = linhas.reduce((s, x) => s + x.quantidade, 0);
-  const r = await fazer<ArgsPedido>("pedido", {
-    local: l.id,
-    pedido: l.pedido,
-    mesa: l.mesa,
-    pessoas: l.pessoas,
-    linhas: linhas.map((x) => ({ item: x.item, nome: x.nome, quantidade: x.quantidade, nota: x.nota, preco: x.preco })),
-  }, `${nomeLocal(l)}: ${n === 1 ? "1 artigo" : `${n} artigos`} para a cozinha`);
+  const r = await enviarJa(accao);
   const feita = (r.resposta?.resultado as RespostaSemRede | undefined) ?? null;
-  // Respondida logo, a acção já saiu da fila: o envio chegou e o pedido fica com o número do BOSS.
-  await mudarLocal(l.id, (x) => ({
-    ...x,
-    pedido: feita?.pedido_id ?? x.pedido,
-    enviados: x.enviados.map((e) => (e.envio === marca ? { ...e, envio: feita ? `${CHEGOU}${r.accao.id}` : r.accao.id } : e)),
-  }));
+  // Respondida logo: o envio chegou e o pedido fica com o número do BOSS.
+  if (feita) {
+    await mudarLocal(l.id, (x) => ({
+      ...x,
+      pedido: feita.pedido_id ?? x.pedido,
+      enviados: x.enviados.map((e) => (e.envio === accao.id ? { ...e, envio: `${CHEGOU}${accao.id}` } : e)),
+    }));
+  }
   await arrumarLocais();
   return { resposta: feita, erroImpressao };
 }
@@ -401,11 +407,14 @@ async function arrumarLocais(fila: Accao[] = filaActual()) {
   const novos: PedidoLocal[] = [];
   for (const l of locais) {
     let pedido = l.pedido;
-    const enviados = l.enviados.map((e) => {
+    const voltar: PedidoLocal["por_enviar"] = [];
+    const mapeados = l.enviados.map((e) => {
       if (e.envio.startsWith(CHEGOU)) return e;
       if (e.envio.startsWith(A_GUARDAR)) {
-        // A gravar na fila agora mesmo (ou ficou a meio, se a página fechou nesse instante).
-        return agora - Date.parse(e.em) > 2 * 60 * 1000 ? { ...e, envio: `${CHEGOU}?` } : e;
+        // A gravar na fila agora mesmo. Se ficou a meio (a página fechou nesse instante), os artigos voltam a «por
+        // enviar»: nunca se dão como chegados sem a fila o confirmar.
+        if (agora - Date.parse(e.em) > 2 * 60 * 1000) voltar.push(...e.linhas);
+        return agora - Date.parse(e.em) > 2 * 60 * 1000 ? null : e;
       }
       const a = naFila.get(e.envio);
       if (a && (a.estado === "por_enviar" || a.estado === "a_enviar")) return e;
@@ -413,7 +422,9 @@ async function arrumarLocais(fila: Accao[] = filaActual()) {
       if (r?.pedido_id) pedido = r.pedido_id;
       return { ...e, envio: `${CHEGOU}${e.envio}` };
     });
-    const x = enviados.some((e, i) => e !== l.enviados[i]) || pedido !== l.pedido ? { ...l, enviados, pedido } : l;
+    const enviados = mapeados.filter((e): e is EnvioLocal => e !== null);
+    const mudouAqui = voltar.length > 0 || mapeados.some((e, i) => e !== l.enviados[i]) || pedido !== l.pedido;
+    const x = mudouAqui ? { ...l, enviados, pedido, por_enviar: [...l.por_enviar, ...voltar] } : l;
     if (x !== l) mudou = true;
     if (x.por_enviar.length === 0 && x.enviados.length > 0 && !x.enviados.some(porChegar)) {
       mudou = true;
