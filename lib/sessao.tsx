@@ -2,11 +2,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, eFalhaDeRede, mensagem, PEDIDO_ENVIADO, PIN_TERMINOU, pinApi } from "./api";
 import { esquecerEu, euGuardado, prepararSemRede } from "./semRede";
-import { estaLigado, ouvirLigacao } from "./sem-rede/ligacao";
+import { estaLigado, marcarSemRede, ouvirLigacao } from "./sem-rede/ligacao";
 import { definirBilhetePin, supabaseConta } from "./supabase";
 import { BASE_DE_TESTES } from "./config";
 import { porta } from "./segundoFactor";
 import { bilheteExpirado, esperaAteRenovar } from "./pinRegras";
+import { BILHETE_LOCAL, bilheteLocal, esquecerPinNaMemoria, lembrarPin, pinNaMemoria, TURNO_MS } from "./pinSemRede";
 import { guardarSessaoPin, guardarTerminal, marcarErro, ouvirTerminal, pin, sessaoPinGuardada, terminalGuardado, type SessaoPin, type TerminalGuardado } from "./terminal";
 import type { Eu } from "./tipos";
 
@@ -38,6 +39,10 @@ interface Sessao {
 const Ctx = createContext<Sessao | null>(null);
 
 const TERMINOU = "A sessão terminou. Entre de novo com o PIN.";
+const VOLTOU = "A internet voltou. Entre de novo com o PIN para enviar o que ficou guardado neste aparelho.";
+
+/** A sessão do PIN já passou do turno (12 horas desde a entrada). Sem data de entrada, conta como dentro. */
+const passouDoTurno = (s: SessaoPin) => !!s.desde && Date.now() - s.desde > TURNO_MS;
 
 export function SessaoProvider({ children }: { children: React.ReactNode }) {
   const [estado, setEstado] = useState<Estado>({ fase: "a_carregar" });
@@ -47,17 +52,49 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
   /** Acaba a sessão do PIN neste separador. `noServidor`: avisa a base primeiro (Sair, bloqueio automático). */
   const acabarPin = useCallback(async (aviso: string | null, noServidor: boolean) => {
     if (!sessaoPinGuardada()) return;
-    if (noServidor) await pinApi.terminarSessao().catch(() => undefined);
+    if (noServidor && !sessaoPinGuardada()?.local) await pinApi.terminarSessao().catch(() => undefined);
+    esquecerPinNaMemoria();
     guardarSessaoPin(null);
     definirBilhetePin(null);
     setAvisoPin(aviso);
     setEstado({ fase: "sem_sessao" });
   }, []);
 
+  /** O bilhete expirou sem internet: a mesma pessoa continua, agora numa sessão local. */
+  const continuarSemRede = useCallback((s: SessaoPin) => {
+    const eu = euGuardado(s.pessoa.id);
+    if (!eu) return void acabarPin(TERMINOU, false);
+    const local: SessaoPin = { ...s, bilhete: bilheteLocal(), local: true };
+    guardarSessaoPin(local);
+    definirBilhetePin(BILHETE_LOCAL);
+    prepararSemRede(eu);
+    setEstado({ fase: "pronto", eu, pin: local, semRede: true });
+  }, [acabarPin]);
+
+  // `confirmar` usa `recarregar` e vice-versa: a referência quebra o ciclo.
+  const confirmarRef = useRef<() => Promise<void>>(async () => undefined);
+  const aConfirmar = useRef(false);
+
   const recarregar = useCallback(async () => {
     const s = sessaoPinGuardada();
+    if (s?.local) {
+      // Sessão aberta sem internet (PIN conferido no aparelho): abre com a ficha guardada e, se a ligação já voltou,
+      // confirma-se no servidor.
+      if (passouDoTurno(s)) return acabarPin(TERMINOU, false);
+      const guardado = euGuardado(s.pessoa.id);
+      if (!guardado) return acabarPin(TERMINOU, false);
+      definirBilhetePin(BILHETE_LOCAL);
+      prepararSemRede(guardado);
+      setEstado({ fase: "pronto", eu: guardado, pin: s, semRede: true });
+      void confirmarRef.current();
+      return;
+    }
     if (s) {
-      if (bilheteExpirado(s.bilhete, Date.now())) return acabarPin(TERMINOU, false);
+      if (bilheteExpirado(s.bilhete, Date.now())) {
+        // Sem internet, o bilhete não se renova: a sessão continua no aparelho até a ligação voltar (dentro do turno).
+        if (!estaLigado() && !passouDoTurno(s) && euGuardado(s.pessoa.id)) return continuarSemRede(s);
+        return acabarPin(TERMINOU, false);
+      }
       definirBilhetePin(s.bilhete.access_token);
       try {
         // A base confere tudo de novo: terminal ligado, turno, pessoa ainda na equipa e na casa do terminal.
@@ -110,7 +147,60 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
       }
       setEstado({ fase: "erro", erro: mensagem(err) });
     }
-  }, [acabarPin]);
+  }, [acabarPin, continuarSemRede]);
+
+  /**
+   * Confirma no servidor uma sessão aberta sem internet: entra com o PIN que ficou na memória do separador e passa a
+   * ser uma sessão do PIN normal (a fila envia então o que ficou guardado). Sem o PIN na memória (a página recarregou)
+   * ou se o servidor o recusar, volta à equipa; a fila fica no aparelho e segue com a pessoa seguinte.
+   */
+  const confirmar = useCallback(async () => {
+    const s = sessaoPinGuardada();
+    const t = terminalGuardado();
+    if (!s?.local || aConfirmar.current) return;
+    if (!t) return void acabarPin("Este aparelho foi desligado da entrada com PIN. Peça ao gerente para o activar de novo.", false);
+    const codigo = pinNaMemoria(s.pessoa.id);
+    aConfirmar.current = true;
+    try {
+      if (!codigo) {
+        // Sem o PIN não há como confirmar: só se volta à equipa quando houver mesmo internet.
+        const r = await pin.estado(t).catch(() => null);
+        if (!r) return void marcarSemRede();
+        if (r.tipo === "terminal_invalido") {
+          guardarTerminal(null);
+          return void acabarPin("Este aparelho foi desligado da entrada com PIN. Peça ao gerente para o activar de novo.", false);
+        }
+        return void acabarPin(VOLTOU, false);
+      }
+      let r;
+      try {
+        r = await pin.entrar(t, s.pessoa.id, codigo);
+      } catch {
+        return void marcarSemRede(); // ainda sem internet: a sonda avisa quando voltar
+      }
+      if (r.tipo === "sessao") {
+        if (sessaoPinGuardada()?.pessoa.id !== s.pessoa.id) return;
+        const nova: SessaoPin = { ...s, bilhete: r.bilhete, local: false };
+        guardarSessaoPin(nova);
+        definirBilhetePin(r.bilhete.access_token);
+        void lembrarPin(t, s.pessoa.id, codigo);
+        await recarregar();
+        return;
+      }
+      if (r.tipo === "aguarde") return;
+      if (r.tipo === "terminal_invalido") {
+        guardarTerminal(null);
+        return void acabarPin("Este aparelho foi desligado da entrada com PIN. Peça ao gerente para o activar de novo.", false);
+      }
+      // PIN mudado ou apagado, pessoa fora da equipa, PIN bloqueado: a pessoa entra de novo como sempre.
+      return void acabarPin(r.tipo === "bloqueado" ? r.erro : VOLTOU, false);
+    } finally {
+      aConfirmar.current = false;
+    }
+  }, [acabarPin, recarregar]);
+  useEffect(() => {
+    confirmarRef.current = confirmar;
+  }, [confirmar]);
 
   useEffect(() => {
     const primeiro = setTimeout(recarregar, 0);
@@ -131,8 +221,12 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
   }, [abriuSemRede, recarregar]);
 
   const sair = useCallback(async () => {
+    if (sessaoPinGuardada()) {
+      // Com o PIN, sem internet, volta a entrar quem já entrou com o PIN neste aparelho com internet nos últimos 3 dias.
+      if (!estaLigado() && !window.confirm("Está sem internet: só volta a entrar neste aparelho quem já entrou nele com o PIN, com internet, nos últimos 3 dias. Sair mesmo assim?")) return;
+      return acabarPin(null, true);
+    }
     if (!estaLigado() && !window.confirm("Está sem internet: depois de sair, ninguém consegue entrar neste aparelho até a ligação voltar. Sair mesmo assim?")) return;
-    if (sessaoPinGuardada()) return acabarPin(null, true);
     if (estado.fase === "pronto") esquecerEu(estado.eu.user_id);
     // Só neste aparelho: as sessões da pessoa noutros aparelhos continuam.
     await supabaseConta().auth.signOut({ scope: "local" });
@@ -143,9 +237,9 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
     // Uma conta com palavra-passe que tenha ficado aberta neste aparelho sai primeiro (só aqui).
     const { data } = await supabaseConta().auth.getSession();
     if (data.session) await supabaseConta().auth.signOut({ scope: "local" });
-    marcarErro(s.pessoa.id, null);
-    guardarSessaoPin(s);
-    definirBilhetePin(s.bilhete.access_token);
+    if (!s.local) marcarErro(s.pessoa.id, null);
+    guardarSessaoPin({ ...s, desde: s.desde ?? Date.now() });
+    definirBilhetePin(s.local ? BILHETE_LOCAL : s.bilhete.access_token);
     setAvisoPin(null);
     setEstado({ fase: "a_carregar" });
     await recarregar();
@@ -153,7 +247,7 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
 
   // ---- Com o PIN: renovar o bilhete, sair sozinho quando a pessoa pára, e depois de um pedido (se o terminal o pedir).
   const sessaoPin = estado.fase === "pronto" ? estado.pin : null;
-  const bilhete = sessaoPin?.bilhete.access_token ?? null;
+  const bilhete = sessaoPin && !sessaoPin.local ? sessaoPin.bilhete.access_token : null;
   const sessaoRef = useRef(sessaoPin);
   useEffect(() => {
     sessaoRef.current = sessaoPin;
@@ -185,7 +279,10 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // sem rede: tenta de novo daqui a um minuto (o bilhete actual ainda vale)
       }
-      if (bilheteExpirado(s.bilhete, Date.now())) return void acabarPin(TERMINOU, false);
+      if (bilheteExpirado(s.bilhete, Date.now())) {
+        if (!estaLigado() && !passouDoTurno(s)) return void continuarSemRede(s);
+        return void acabarPin(TERMINOU, false);
+      }
       relogio = setTimeout(tentar, 60_000);
     };
     const s = sessaoRef.current;
@@ -194,7 +291,7 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
       parado = true;
       if (relogio) clearTimeout(relogio);
     };
-  }, [bilhete, acabarPin]);
+  }, [bilhete, acabarPin, continuarSemRede]);
 
   const temPin = !!sessaoPin;
   const minutos = sessaoPin?.bloqueio_minutos ?? 0;
@@ -210,12 +307,18 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
     const relogio = setInterval(() => {
       const s = sessaoRef.current;
       if (!s) return;
-      if (bilheteExpirado(s.bilhete, Date.now())) return void acabarPin(TERMINOU, false);
+      if (passouDoTurno(s)) return void acabarPin(TERMINOU, false);
+      // O bilhete expirado sem internet passa a sessão local (efeito da renovação, acima); com internet, acaba.
+      if (!s.local && bilheteExpirado(s.bilhete, Date.now()) && estaLigado()) return void acabarPin(TERMINOU, false);
       if (minutos > 0 && Date.now() - ultimo > minutos * 60_000) {
         void acabarPin(`Saiu sozinho depois de ${minutos} ${minutos === 1 ? "minuto" : "minutos"} sem uso. Toque no seu nome para voltar.`, true);
       }
     }, 10_000);
-    const terminou = () => void acabarPin("A sessão do PIN terminou no servidor. Entre de novo com o PIN.", false);
+    const terminou = () => {
+      // Numa sessão local nada vai ao servidor; se chegar aqui, é a confirmação que decide.
+      if (sessaoRef.current?.local) return void confirmarRef.current();
+      void acabarPin("A sessão do PIN terminou no servidor. Entre de novo com o PIN.", false);
+    };
     let espera: ReturnType<typeof setTimeout> | null = null;
     const pedido = () => {
       if (!aposPedido) return;

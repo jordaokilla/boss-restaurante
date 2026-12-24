@@ -119,11 +119,18 @@ BOSS Hotel tal como está; a ligação ao restaurante vive em `lib/semRede.ts`):
 - Quando a ligação volta, a fila envia tudo por ordem para `restaurante.pedido_sem_rede` (migração
   `20270424090000_restaurante_sem_rede.sql` do appbossao), que nunca faz o mesmo envio duas vezes. A faixa mostra o que
   chegou e o que precisa de atenção (mesa junta noutro aparelho, preço mudado, artigo que saiu do menu).
-- A entrada com PIN não funciona sem internet: só continua quem já estava dentro, enquanto o bilhete valer.
+- Entrada com PIN sem internet (`lib/pinSemRede.ts`): o aparelho guarda a equipa a cada leitura com internet e, em cada
+  entrada com internet, uma chave do PIN da pessoa (PBKDF2-SHA-256 com sal e o segredo do terminal; o PIN nunca fica
+  guardado). Sem internet entra quem já entrou neste aparelho com internet nos últimos 3 dias; 5 PIN errados bloqueiam
+  essa pessoa no aparelho (5, 15, 60 minutos). A sessão sem internet não vai ao servidor; quando a ligação volta,
+  confirma-se sozinha com o PIN que ficou só na memória do separador (se a página recarregou, volta à equipa a pedir o
+  PIN). Um bilhete que expira sem internet passa a sessão sem internet, até ao fim do turno (12 horas).
 
 Provas no navegador, com a base simulada (não toca em nenhuma base):
 
 ```bash
 npx next build && npx next start -p 3100
 node base-de-testes/sem-rede/provas_navegador.mjs /tmp/capturas
+node base-de-testes/sem-rede/provas_pin_sem_rede.mjs /tmp/capturas-pin
+node --test base-de-testes/pin_sem_rede.test.mjs
 ```
