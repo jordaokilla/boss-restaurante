@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, Minus, Plus, Smartphone } from "lucide-react";
-import { api, mensagem } from "@/lib/api";
+import { SEM_LIGACAO, api, mensagem } from "@/lib/api";
 import { useAoVivo } from "@/lib/aoVivo";
 import { ESTADO_LINHA, FORMA, hora, kz, nomeDoPedido, quantidade } from "@/lib/formato";
 import type { Categoria, Eu, Linha, Pedido } from "@/lib/tipos";
@@ -121,6 +121,7 @@ export function Mesa({ eu }: { eu: Eu }) {
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [aEditar, setAEditar] = useState<Linha | null>(null);
+  const [aRecusar, setARecusar] = useState(false);
   const largura = eu.restaurante?.largura_talao ?? 80;
 
   const carregar = useCallback(async () => {
@@ -128,6 +129,8 @@ export function Mesa({ eu }: { eu: Eu }) {
     try {
       // Guarda a cópia do pedido, para a mesa se ver neste aparelho se a internet cair.
       setPedido((await comCopia(CHAVES.pedido(id), () => api.pedido(id))).dados);
+      // Uma falha momentânea (por exemplo, numa actualização ao vivo) não deixa a faixa vermelha para sempre.
+      setErro((e) => (e === SEM_LIGACAO ? null : e));
     } catch (err) {
       setErro(mensagem(err));
     }
@@ -180,7 +183,8 @@ export function Mesa({ eu }: { eu: Eu }) {
   // Só se reserva o lugar da fotografia quando algum artigo da categoria a tem; sem fotos, os botões ficam como antes.
   const comFotos = !!cat?.itens.some((a) => a.foto);
   const faltaEntregar = pedido.tipo === "mesa" ? porEntregar.length : 0;
-  const podeFechar = pedido.total > 0 && pedido.por_enviar === 0 && pedido.por_confirmar === 0 && faltaEntregar === 0;
+  // Com artigos por entregar a Conta abre na mesma: aí só as facturas separadas (do que já foi servido) ficam disponíveis.
+  const podeFechar = pedido.total > 0 && pedido.por_enviar === 0 && pedido.por_confirmar === 0;
   const podePedirConta = pedido.total > 0 && pedido.por_enviar === 0 && pedido.por_confirmar === 0;
 
   return (
@@ -192,8 +196,10 @@ export function Mesa({ eu }: { eu: Eu }) {
             <h1 className="h-title">{nomeDoPedido(pedido)}</h1>
             <p className="text-sm text-muted">
               {pedido.pessoas ? `${pedido.pessoas} pessoas · ` : ""}aberta às {hora(pedido.aberto_em)}
-              {pedido.estado === "conta_pedida" && " · conta pedida"}
             </p>
+            {pedido.estado === "conta_pedida" && (
+              <p className="mt-1 inline-block rounded-lg bg-accent-soft px-2.5 py-1 text-sm font-bold text-accent-text" role="status">O cliente pediu a conta</p>
+            )}
             {emCurso && pedido.codigo_visita && (
               <div className="mt-1 text-sm">
                 <p>
@@ -274,8 +280,17 @@ export function Mesa({ eu }: { eu: Eu }) {
             ))}
           </ul>
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <button type="button" className="btn btn-sm border border-white/25 bg-transparent" disabled={ocupado} onClick={() => correr(() => api.responderCliente(pedido.id, false))}>Recusar</button>
-            <button type="button" className="btn btn-primary btn-sm" disabled={ocupado} onClick={() => correr(() => api.responderCliente(pedido.id, true))}>Confirmar e enviar</button>
+            {aRecusar ? (
+              <>
+                <button type="button" className="btn btn-sm border border-white/25 bg-transparent" disabled={ocupado} onClick={() => setARecusar(false)}>Não, voltar</button>
+                <button type="button" className="btn btn-sm bg-danger text-white" disabled={ocupado} onClick={() => { setARecusar(false); void correr(() => api.responderCliente(pedido.id, false)); }}>Sim, recusar o pedido</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn btn-sm border border-white/25 bg-transparent" disabled={ocupado} onClick={() => setARecusar(true)}>Recusar</button>
+                <button type="button" className="btn btn-primary btn-sm" disabled={ocupado} onClick={() => correr(() => api.responderCliente(pedido.id, true))}>Confirmar e enviar</button>
+              </>
+            )}
           </div>
         </section>
       )}
@@ -347,7 +362,7 @@ export function Mesa({ eu }: { eu: Eu }) {
             <div className="rounded-2xl border border-line bg-surface p-4" role="status">
               <p className="text-[15px] font-semibold">{faltaEntregar === 1 ? "Falta entregar 1 artigo" : `Faltam entregar ${faltaEntregar} artigos`}</p>
               <p className="mt-1 text-sm text-muted">
-                A conta da mesa só fecha depois de tudo servido. Se o cliente já não quer algum artigo, toque nele e anule-o.
+                A conta inteira só fecha depois de tudo servido; nas facturas separadas, quem já foi servido pode pagar já. Se o cliente já não quer algum artigo, toque nele e anule-o.
               </p>
               {naoProntas.length > 0 && (
                 <button

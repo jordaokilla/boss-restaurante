@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, BedDouble, CheckCircle2, Minus, Plus, UserPlus } from "lucide-react";
-import { api, eFalhaDeRede, mensagem } from "@/lib/api";
+import { SEM_LIGACAO, api, eFalhaDeRede, mensagem } from "@/lib/api";
+import { useAoVivo } from "@/lib/aoVivo";
 import { BASE_DE_TESTES } from "@/lib/config";
 import { emSessaoPin, supabase } from "@/lib/supabase";
 import { FORMA, kz, nomeDoPedido, quantidade } from "@/lib/formato";
@@ -287,6 +288,7 @@ export function Conta({ eu }: { eu: Eu }) {
       setCliente((actual) => actual ?? c.cliente);
       // Se a conta mudou entretanto, a escolha não pode passar do que falta pagar.
       setEscolha((actual) => Object.fromEntries(c.por_pagar.filter((l) => (actual[l.id] ?? 0) > 0).map((l) => [l.id, Math.min(actual[l.id], l.quantidade)])));
+      setErro((e) => (e === SEM_LIGACAO ? null : e));
     } catch (err) {
       setErro(mensagem(err));
     }
@@ -295,6 +297,8 @@ export function Conta({ eu }: { eu: Eu }) {
     const t = setTimeout(carregar, 0);
     return () => clearTimeout(t);
   }, [carregar]);
+  // Outro aparelho marca como servido ou anula: o aviso «Falta entregar» e os botões acompanham sem sair do ecrã.
+  useAoVivo(eu.company_id, carregar);
 
   // Os quartos só se pedem com a conta em curso; numa conta fechada sem factura, pergunta-se se foi para um quarto.
   const estado = conta?.pedido.estado;

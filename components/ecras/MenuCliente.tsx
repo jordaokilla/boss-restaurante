@@ -213,14 +213,14 @@ export function MenuCliente() {
 
       {precisaCodigo && (
         <form className="card mt-3 p-4" onSubmit={entrarNaMesa} aria-labelledby="titulo-visita">
-          <h2 id="titulo-visita" className="font-display text-base font-bold">Esta mesa está ocupada</h2>
+          <h2 id="titulo-visita" className="font-display text-base font-bold">A Mesa {menu.mesa} está ocupada</h2>
           {saiu && (
             <p className="mt-2 rounded-xl bg-accent-soft px-3 py-2 text-sm font-medium text-accent-text" role="status">
               O código desta mesa mudou. Se continua sentado aqui, peça o código novo ao empregado.
             </p>
           )}
           <p className="mt-1 text-sm text-muted">
-            Se está sentado nesta mesa, escreva o código de 4 algarismos que o empregado lhe deu{menu.pode_pedir ? " para pedir pelo telemóvel" : " para chamar o empregado ou acompanhar a conta"}. Sem o código, pode ver o menu, mas não pede nem vê o que a mesa pediu.
+            Se está sentado na Mesa {menu.mesa}, escreva o código de 4 algarismos que o empregado lhe deu{menu.pode_pedir ? " para pedir pelo telemóvel" : " para chamar o empregado ou acompanhar a conta"}. Sem o código, pode ver o menu, mas não pede nem vê o que a mesa pediu.
           </p>
           <div className="mt-3 flex gap-2">
             <label className="sr-only" htmlFor="visita">Código de 4 algarismos</label>
@@ -353,7 +353,7 @@ export function MenuCliente() {
         </div>
         <p className="mt-1 text-xs text-muted">Paga no fim, ao empregado.</p>
         {erro && <p className="mt-3 rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">{erro}</p>}
-        <button type="button" className="btn btn-primary mt-4 w-full" disabled={ocupado || nCarrinho === 0} onClick={enviar}>{ocupado ? "A enviar…" : "Enviar pedido"}</button>
+        <button type="button" className="btn btn-primary mt-4 w-full" disabled={ocupado || nCarrinho === 0} onClick={enviar}>{ocupado ? "A enviar…" : `Enviar pedido para a Mesa ${menu.mesa}`}</button>
       </Folha>
     </div>
   );

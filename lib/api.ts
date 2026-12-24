@@ -86,7 +86,8 @@ export const api = {
   },
   responderCliente: (pedido: string, aceitar: boolean) => rpc<number>("responder_cliente", { p_pedido: pedido, p_aceitar: aceitar }),
   anularLinha: (linha: string, motivo: string) => rpc<void>("anular_linha", { p_linha: linha, p_motivo: motivo }),
-  fila: (estacao: string) => rpc<Talao[]>("fila", { p_estacao: estacao }),
+  // Com as anulações dos últimos minutos, para a estação parar o que já não é para fazer.
+  fila: (estacao: string) => rpc<Talao[]>("fila", { p_estacao: estacao, p_com_anuladas: true }),
   avancar: (linhas: string[], estado: "a_preparar" | "pronto" | "servido") => rpc<number>("avancar", { p_linhas: linhas, p_estado: estado }),
   pedirConta: (pedido: string) => rpc<void>("pedir_conta", { p_pedido: pedido }),
   atenderChamada: (pedido: string) => rpc<void>("atender_chamada", { p_pedido: pedido }),

@@ -112,10 +112,12 @@ export interface Talao {
   numero: number;
   tipo: "mesa" | "balcao";
   mesa_nome: string | null;
-  estado: "enviado" | "a_preparar" | "pronto";
+  /** "anulado": todo o talão foi anulado há poucos minutos (a estação vê o aviso para parar). */
+  estado: "enviado" | "a_preparar" | "pronto" | "anulado";
   desde: string;
   pronto_em: string | null;
-  linhas: { id: string; nome: string; quantidade: number; nota: string | null; estado: EstadoLinha }[];
+  anulado_em?: string | null;
+  linhas: { id: string; nome: string; quantidade: number; nota: string | null; estado: EstadoLinha; anulado_motivo?: string | null }[];
 }
 
 export type Forma = "numerario" | "multicaixa" | "transferencia";

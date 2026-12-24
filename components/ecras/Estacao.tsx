@@ -29,6 +29,25 @@ function apitar() {
 }
 
 function Cartao({ t, agora, podeMexer, ocupado, onAvancar }: { t: Talao; agora: number; podeMexer: boolean; ocupado: boolean; onAvancar: (estado: "a_preparar" | "pronto") => void }) {
+  if (t.estado === "anulado") {
+    return (
+      <article className="rounded-2xl border-2 border-danger bg-danger-soft p-4" role="alert">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="font-display text-lg font-bold">{nomeDoPedido(t)}</h3>
+          <span className="text-sm font-bold text-danger">ANULADO</span>
+        </div>
+        <ul className="mt-2 space-y-1.5">
+          {t.linhas.map((l) => (
+            <li key={l.id} className="text-base leading-snug">
+              <span className="line-through"><span className="font-semibold">{quantidade(l.quantidade)} ×</span> {l.nome}</span>
+              {l.anulado_motivo && <span className="block text-sm font-semibold text-danger">Motivo: {l.anulado_motivo}</span>}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-center text-sm font-bold text-danger">Não faça. O aviso sai sozinho daqui a poucos minutos.</p>
+      </article>
+    );
+  }
   const atrasado = t.estado !== "pronto" && minutos(t.desde, agora) >= ATRASO_MIN;
   return (
     <article className={`rounded-2xl border p-4 ${atrasado ? "border-danger bg-danger-soft" : "border-line bg-surface"}`}>
@@ -39,12 +58,20 @@ function Cartao({ t, agora, podeMexer, ocupado, onAvancar }: { t: Talao; agora: 
         </span>
       </div>
       <ul className="mt-2 space-y-1.5">
-        {t.linhas.map((l) => (
-          <li key={l.id} className="text-base leading-snug">
-            <span className="font-semibold">{quantidade(l.quantidade)} ×</span> {l.nome}
-            {l.nota && <span className="block text-sm font-semibold text-accent-text">{l.nota}</span>}
-          </li>
-        ))}
+        {t.linhas.map((l) =>
+          l.estado === "anulado" ? (
+            <li key={l.id} className="rounded-lg bg-danger-soft px-2 py-1 text-base leading-snug text-danger">
+              <span className="line-through"><span className="font-semibold">{quantidade(l.quantidade)} ×</span> {l.nome}</span>
+              <span className="ml-1 text-sm font-bold">ANULADO</span>
+              {l.anulado_motivo && <span className="block text-sm font-semibold">Motivo: {l.anulado_motivo}</span>}
+            </li>
+          ) : (
+            <li key={l.id} className="text-base leading-snug">
+              <span className="font-semibold">{quantidade(l.quantidade)} ×</span> {l.nome}
+              {l.nota && <span className="block text-sm font-semibold text-accent-text">{l.nota}</span>}
+            </li>
+          ),
+        )}
       </ul>
       {t.estado === "pronto" ? (
         <p className="mt-3 rounded-lg bg-success-soft px-3 py-2 text-center text-sm font-bold text-success">À espera do empregado</p>
@@ -78,14 +105,19 @@ export function Estacao({ eu }: { eu: Eu }) {
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const conhecidos = useRef<Set<string> | null>(null);
+  const anulacoes = useRef<Set<string> | null>(null);
 
   const carregar = useCallback(async () => {
     if (!id || !minha) return;
     try {
       const nova = await api.fila(id);
       const novos = nova.filter((t) => t.estado === "enviado").map((t) => t.lote);
-      if (conhecidos.current && novos.some((l) => !conhecidos.current!.has(l))) apitar();
+      // Também apita quando chega uma anulação: a cozinha tem de parar o que estava a fazer.
+      const anuladas = nova.flatMap((t) => t.linhas.filter((l) => l.estado === "anulado").map((l) => l.id));
+      const anulacaoNova = !!anulacoes.current && anuladas.some((l) => !anulacoes.current!.has(l));
+      if ((conhecidos.current && novos.some((l) => !conhecidos.current!.has(l))) || anulacaoNova) apitar();
       conhecidos.current = new Set(nova.map((t) => t.lote));
+      anulacoes.current = new Set(anuladas);
       setFila(nova);
       setErro(null);
     } catch (err) {
@@ -107,12 +139,13 @@ export function Estacao({ eu }: { eu: Eu }) {
     { estado: "a_preparar", titulo: "A preparar" },
     { estado: "pronto", titulo: "Prontos" },
   ];
-  const emEspera = (fila ?? []).filter((t) => t.estado !== "pronto").length;
+  const emEspera = (fila ?? []).filter((t) => t.estado === "enviado" || t.estado === "a_preparar").length;
+  const anulados = (fila ?? []).filter((t) => t.estado === "anulado");
 
   async function avancar(t: Talao, estado: "a_preparar" | "pronto") {
     setOcupado(true);
     try {
-      await api.avancar(t.linhas.filter((l) => l.estado !== "pronto").map((l) => l.id), estado);
+      await api.avancar(t.linhas.filter((l) => l.estado !== "pronto" && l.estado !== "anulado").map((l) => l.id), estado);
       await carregar();
     } catch (err) {
       setErro(mensagem(err));
@@ -131,6 +164,11 @@ export function Estacao({ eu }: { eu: Eu }) {
         <span className="pill text-sm">{emEspera === 0 ? "Nada em espera" : emEspera === 1 ? "1 em espera" : `${emEspera} em espera`}</span>
       </div>
       {erro && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">{erro}</p>}
+      {anulados.length > 0 && (
+        <section aria-label="Anulados" className="grid gap-3 md:grid-cols-3">
+          {anulados.map((t) => <Cartao key={t.lote} t={t} agora={agora} podeMexer={false} ocupado onAvancar={() => {}} />)}
+        </section>
+      )}
       {fila && fila.length === 0 ? (
         <p className="card p-8 text-center text-[15px] text-muted">Sem pedidos. Os novos aparecem aqui sozinhos, com um toque de aviso.</p>
       ) : (
