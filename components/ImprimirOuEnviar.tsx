@@ -1,18 +1,21 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Mail } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Mail, Printer } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { mensagem } from "@/lib/api";
 
-// Enviar a factura por e-mail ao cliente, ao lado de «Imprimir». Igual em todos os módulos do BOSS (cópia em cada
-// aplicação): a base confere a pessoa como o talão do módulo (<esquema>.factura_email) e a função
-// factura-email-enviar envia o e-mail com a ligação segura para descarregar o documento. O e-mail vem preenchido com
-// o da ficha do cliente, se houver; fica na ficha só quando o cliente tem NIF próprio e ainda não tinha e-mail.
-// Quem o usa passa key={chave}, para outro documento começar do início.
+// «Como entregar a factura?»: uma escolha entre Imprimir e Enviar por e-mail, nunca as duas ao mesmo tempo. Igual em
+// todos os módulos do BOSS (cópia em cada aplicação). No e-mail, a base confere a pessoa como o talão do módulo
+// (<esquema>.factura_email) e a função factura-email-enviar envia a ligação segura para descarregar o documento. O
+// e-mail vem preenchido com o da ficha do cliente, se houver; fica na ficha só quando o cliente tem NIF próprio e ainda
+// não tinha e-mail. Quem o usa passa key={chave}, para outro documento começar do início.
 
 type Dados = { numero: string | null; cliente: string | null; email: string | null };
 type Pedido = { pedido: string; email: string; numero: string | null; guardado: boolean };
-type Estado = "fechado" | "aberto" | "a_enviar" | "enviado";
+type Modo = "escolher" | "imprimir" | "email" | "a_enviar" | "enviado";
+
+/** Aspecto das duas opções: iguais, lado a lado, para se ler como escolha. */
+export const OPCAO = "btn btn-ghost min-h-20 w-full flex-col gap-1.5";
 
 async function erroDaFuncao(error: unknown): Promise<string> {
   const ctx = (error as { context?: unknown })?.context;
@@ -27,8 +30,19 @@ async function erroDaFuncao(error: unknown): Promise<string> {
   return mensagem(error);
 }
 
-export function EnviarPorEmail({ esquema, chave, className = "btn btn-ghost w-full" }: { esquema: string; chave: string; className?: string }) {
-  const [estado, setEstado] = useState<Estado>("fechado");
+/**
+ * `imprimir`: a opção que imprime logo (recebe a classe da opção). `painelImprimir`: o que aparece ao escolher Imprimir,
+ * quando é preciso escolher antes o papel. `semEmail`: só se pode imprimir (sem internet, documento sem factura).
+ */
+export function ImprimirOuEnviar({ esquema, chave, imprimir, painelImprimir, semEmail = false, titulo = "Como entregar a factura?" }: {
+  esquema: string;
+  chave: string;
+  imprimir?: (classe: string) => React.ReactNode;
+  painelImprimir?: React.ReactNode;
+  semEmail?: boolean;
+  titulo?: string;
+}) {
+  const [modo, setModo] = useState<Modo>("escolher");
   const [email, setEmail] = useState("");
   const [dados, setDados] = useState<Dados | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -36,13 +50,15 @@ export function EnviarPorEmail({ esquema, chave, className = "btn btn-ghost w-fu
   const campo = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (estado === "aberto") campo.current?.focus();
-  }, [estado]);
+    if (modo === "email") campo.current?.focus();
+  }, [modo]);
 
-  async function abrir() {
+  const voltar = () => { setErro(null); setModo("escolher"); };
+
+  async function escolherEmail() {
     setErro(null);
     setAviso(null);
-    setEstado("aberto");
+    setModo("email");
     if (dados) return;
     const { data, error } = await supabase().schema(esquema).rpc("factura_email", { [parametro(esquema)]: chave, p_email: null });
     if (error) {
@@ -62,7 +78,7 @@ export function EnviarPorEmail({ esquema, chave, className = "btn btn-ghost w-fu
       setErro("Escreva um e-mail válido (ex.: nome@empresa.ao).");
       return;
     }
-    setEstado("a_enviar");
+    setModo("a_enviar");
     try {
       const { data: pedido, error } = await supabase().schema(esquema).rpc("factura_email", { [parametro(esquema)]: chave, p_email: email.trim() });
       if (error) throw new Error(mensagem(error));
@@ -73,33 +89,62 @@ export function EnviarPorEmail({ esquema, chave, className = "btn btn-ghost w-fu
       if (!r?.sent) throw new Error(r?.message ?? "O e-mail não saiu. Confirme o endereço com o cliente.");
       setEmail(p.email);
       setAviso(p.guardado ? "O e-mail ficou também na ficha do cliente." : null);
-      setEstado("enviado");
+      setModo("enviado");
     } catch (err) {
       setErro(err instanceof Error ? err.message : mensagem(err));
-      setEstado("aberto");
+      setModo("email");
     }
   }
 
-  if (estado === "fechado") {
-    return (
-      <button type="button" className={className} onClick={abrir}>
-        <Mail size={18} aria-hidden />
-        Enviar por e-mail
+  const opcaoImprimir = imprimir
+    ? imprimir(OPCAO)
+    : (
+      <button type="button" className={OPCAO} onClick={() => setModo("imprimir")}>
+        <Printer size={22} aria-hidden />
+        Imprimir
       </button>
+    );
+
+  if (semEmail) return <div className="text-left">{painelImprimir ?? imprimir?.("btn btn-primary w-full")}</div>;
+
+  if (modo === "escolher") {
+    return (
+      <fieldset className="space-y-2 text-left">
+        <legend className="field-label">{titulo}</legend>
+        <div className="grid grid-cols-2 gap-2">
+          <div>{opcaoImprimir}</div>
+          <button type="button" className={OPCAO} onClick={escolherEmail}>
+            <Mail size={22} aria-hidden />
+            Enviar por e-mail
+          </button>
+        </div>
+      </fieldset>
     );
   }
 
-  if (estado === "enviado") {
+  if (modo === "imprimir") {
+    return (
+      <div className="space-y-3 text-left">
+        {painelImprimir}
+        <button type="button" className="btn btn-ghost w-full" onClick={voltar}>
+          <ArrowLeft size={18} aria-hidden />
+          Enviar por e-mail em vez de imprimir
+        </button>
+      </div>
+    );
+  }
+
+  if (modo === "enviado") {
     return (
       <div className="space-y-2 text-left">
         <p className="flex items-start gap-2 rounded-xl bg-success-soft px-4 py-3 text-sm text-success" role="status">
           <CheckCircle2 size={18} aria-hidden className="mt-0.5 shrink-0" />
           <span>
-            Factura enviada para <strong className="break-all">{email}</strong>. O cliente recebe a ligação para a descarregar.
+            Factura enviada para <strong className="break-words">{email}</strong>. O cliente recebe a ligação para a descarregar.
             {aviso && <> {aviso}</>}
           </span>
         </p>
-        <button type="button" className="btn btn-ghost w-full" onClick={() => { setErro(null); setEstado("aberto"); }}>
+        <button type="button" className="btn btn-ghost w-full" onClick={() => { setErro(null); setModo("email"); }}>
           Enviar para outro e-mail
         </button>
       </div>
@@ -109,7 +154,7 @@ export function EnviarPorEmail({ esquema, chave, className = "btn btn-ghost w-fu
   return (
     <form className="card space-y-3 p-4 text-left" onSubmit={enviar} noValidate>
       <div>
-        <label htmlFor={`email-${chave}`} className="field-label">E-mail do cliente</label>
+        <label htmlFor={`email-${chave}`} className="field-label">Enviar a factura para</label>
         <input
           ref={campo}
           id={`email-${chave}`}
@@ -122,7 +167,7 @@ export function EnviarPorEmail({ esquema, chave, className = "btn btn-ghost w-fu
           placeholder="nome@empresa.ao"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          disabled={estado === "a_enviar"}
+          disabled={modo === "a_enviar"}
         />
         <p className="hint">
           {dados?.cliente && dados.email ? `E-mail da ficha de ${dados.cliente}. Pode mudá-lo.` : "O cliente recebe a factura com a ligação para a descarregar."}
@@ -130,12 +175,13 @@ export function EnviarPorEmail({ esquema, chave, className = "btn btn-ghost w-fu
       </div>
       {erro && <p className="text-sm font-medium text-danger" role="alert">{erro}</p>}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" className="btn btn-ghost" onClick={() => { setErro(null); setEstado("fechado"); }} disabled={estado === "a_enviar"}>
-          Cancelar
+        <button type="button" className="btn btn-ghost" onClick={voltar} disabled={modo === "a_enviar"}>
+          <ArrowLeft size={18} aria-hidden />
+          Voltar
         </button>
-        <button type="submit" className="btn btn-primary" disabled={estado === "a_enviar"}>
+        <button type="submit" className="btn btn-primary" disabled={modo === "a_enviar"}>
           <Mail size={18} aria-hidden />
-          {estado === "a_enviar" ? "A enviar…" : "Enviar"}
+          {modo === "a_enviar" ? "A enviar…" : "Enviar"}
         </button>
       </div>
     </form>
