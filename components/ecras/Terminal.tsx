@@ -1,16 +1,22 @@
 "use client";
 import Image from "next/image";
-import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Lock, LogIn, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Lock, LogIn, RefreshCw, WifiOff } from "lucide-react";
 import { useSessao } from "@/lib/sessao";
 import { errosDe, marcarErro, pin, type TerminalGuardado } from "@/lib/terminal";
 import { fraseDoBloqueio, fraseDoErro, iniciais, type PessoaComPin, type TerminalInfo } from "@/lib/pinRegras";
+import { bilheteLocal, conferirPinLocal, equipaGuardada, ERROS_SEM_REDE, guardarEquipa, guardarPinNaMemoria, lembrarPin, temChaveSemRede } from "@/lib/pinSemRede";
+import { euGuardado } from "@/lib/semRede";
+import { marcarLigado, marcarSemRede, ouvirLigacao } from "@/lib/sem-rede/ligacao";
 import { BASE_DE_TESTES } from "@/lib/config";
 import { BotaoTema } from "@/components/Tema";
 import { Iniciais, PinTeclado, PontosDoPin } from "@/components/PinTeclado";
 
 type Lista = { info: TerminalInfo; pessoas: PessoaComPin[] };
 type Mensagem = { texto: string; tipo: "erro" | "bloqueado" | "info" };
+
+const SEM_EQUIPA_GUARDADA = "Sem internet, e este aparelho ainda não guardou a equipa. Volte a tentar quando a ligação voltar; a partir daí, a equipa fica guardada para os dias sem internet.";
+const SEM_CHAVE = "Sem internet, e o seu PIN ainda não ficou guardado neste aparelho. Para poder entrar sem internet, entre aqui uma vez com internet.";
 
 /**
  * Entrada no aparelho da casa (terminal activado pelo gerente): a equipa da casa com PIN; a pessoa toca no nome e
@@ -19,6 +25,8 @@ type Mensagem = { texto: string; tipo: "erro" | "bloqueado" | "info" };
 export function Terminal({ terminal, onSenha, onDesligado }: { terminal: TerminalGuardado; onSenha: () => void; onDesligado: () => void }) {
   const { entrarComPin, avisoPin, limparAvisoPin } = useSessao();
   const [lista, setLista] = useState<Lista | null>(null);
+  /** A lista veio do aparelho (sem internet): a entrada confere o PIN aqui. */
+  const [semRede, setSemRede] = useState(false);
   const [erroLista, setErroLista] = useState<string | null>(null);
   const [pessoa, setPessoa] = useState<PessoaComPin | null>(null);
   const [codigo, setCodigo] = useState("");
@@ -29,16 +37,33 @@ export function Terminal({ terminal, onSenha, onDesligado }: { terminal: Termina
   const [bloqueios, setBloqueios] = useState<Record<string, string>>({});
   const [agora, setAgora] = useState(() => Date.now());
 
+  // A lista actual sem tornar `carregar` dependente dela (senão o efeito abaixo voltava a correr a cada leitura).
+  const listaRef = useRef<Lista | null>(null);
+  useEffect(() => {
+    listaRef.current = lista;
+  }, [lista]);
+
   const carregar = useCallback(async () => {
     try {
       const r = await pin.nomes(terminal);
+      marcarLigado();
       if (r.tipo === "terminal_invalido") return onDesligado();
       if (r.tipo === "nomes") {
+        guardarEquipa(terminal, r.terminal, r.pessoas);
         setLista({ info: r.terminal, pessoas: r.pessoas });
+        setSemRede(false);
         setErroLista(null);
       } else if (r.tipo === "erro") setErroLista(r.erro);
     } catch (err) {
-      setErroLista(err instanceof Error ? err.message : "Sem ligação ao servidor.");
+      // Sem internet: a equipa da última vez, para quem já entrou neste aparelho poder entrar com o PIN.
+      marcarSemRede();
+      const g = equipaGuardada(terminal);
+      if (g) {
+        setLista({ info: g.info, pessoas: g.pessoas });
+        setSemRede(true);
+        setErroLista(null);
+      } else if (listaRef.current) setSemRede(true);
+      else setErroLista(err instanceof Error && /Sem ligação/.test(err.message) ? SEM_EQUIPA_GUARDADA : "Sem ligação ao servidor.");
     }
   }, [terminal, onDesligado]);
 
@@ -49,7 +74,9 @@ export function Terminal({ terminal, onSenha, onDesligado }: { terminal: Termina
     const visivel = () => document.visibilityState === "visible" && carregar();
     document.addEventListener("visibilitychange", visivel);
     const hora = setInterval(() => setAgora(Date.now()), 5_000);
+    const ligacao = ouvirLigacao((ligado) => { if (ligado) void carregar(); });
     return () => {
+      ligacao();
       clearTimeout(primeiro);
       clearInterval(relogio);
       clearInterval(hora);
@@ -57,14 +84,51 @@ export function Terminal({ terminal, onSenha, onDesligado }: { terminal: Termina
     };
   }, [carregar]);
 
+  /** Pode entrar sem internet: tem a chave do PIN e a ficha guardadas neste aparelho. */
+  const entraSemRede = (p: PessoaComPin) => temChaveSemRede(terminal, p.id) && !!euGuardado(p.id);
+
   const bloqueadoAte = pessoa ? bloqueios[pessoa.id] ?? null : null;
   const bloqueado = !!bloqueadoAte && new Date(bloqueadoAte).getTime() > agora;
 
   function escolher(p: PessoaComPin | null) {
     setPessoa(p);
     setCodigo("");
-    setMsg(null);
+    setMsg(p && semRede && !entraSemRede(p) ? { texto: SEM_CHAVE, tipo: "erro" } : null);
     limparAvisoPin();
+  }
+
+  /** Sem internet: confere o PIN no aparelho e abre a sessão local (lib/pinSemRede.ts). */
+  async function entrarSemRede(p: PessoaComPin, info: TerminalInfo, valor: string) {
+    if (!entraSemRede(p)) {
+      setCodigo("");
+      setMsg({ texto: SEM_CHAVE, tipo: "erro" });
+      return;
+    }
+    const r = await conferirPinLocal(terminal, p.id, valor);
+    if (r.tipo === "ok") {
+      setMsg({ texto: "A entrar sem internet…", tipo: "info" });
+      guardarPinNaMemoria(p.id, valor);
+      await entrarComPin({
+        bilhete: bilheteLocal(),
+        pessoa: p,
+        terminal: info.id,
+        bloqueio_minutos: info.bloqueio_minutos,
+        bloquear_apos_pedido: info.bloquear_apos_pedido,
+        local: true,
+        desde: Date.now(),
+      });
+      return;
+    }
+    setCodigo("");
+    setAbanar((n) => n + 1);
+    if (r.tipo === "bloqueado") {
+      const ate = new Date(r.ate).toISOString();
+      setBloqueios((b) => ({ ...b, [p.id]: ate }));
+      setMsg({ texto: fraseDoBloqueio(ate, Date.now()), tipo: "bloqueado" });
+    } else if (r.tipo === "errado") {
+      const faltam = ERROS_SEM_REDE - r.erros;
+      setMsg({ texto: `PIN errado. ${faltam === 1 ? "Falta 1 tentativa" : `Faltam ${faltam} tentativas`} antes de este aparelho o bloquear.`, tipo: "erro" });
+    } else setMsg({ texto: SEM_CHAVE, tipo: "erro" });
   }
 
   async function entrar(valor: string) {
@@ -72,9 +136,24 @@ export function Terminal({ terminal, onSenha, onDesligado }: { terminal: Termina
     setOcupado(true);
     setMsg(null);
     try {
-      const r = await pin.entrar(terminal, pessoa.id, valor);
+      if (semRede) return await entrarSemRede(pessoa, lista.info, valor);
+      let r;
+      try {
+        r = await pin.entrar(terminal, pessoa.id, valor);
+      } catch (err) {
+        // A internet caiu agora mesmo: tenta no aparelho.
+        marcarSemRede();
+        if (entraSemRede(pessoa)) {
+          setSemRede(true);
+          return await entrarSemRede(pessoa, lista.info, valor);
+        }
+        throw err;
+      }
       if (r.tipo === "sessao") {
         setMsg({ texto: "A entrar…", tipo: "info" });
+        // Para os dias sem internet: a chave do PIN neste aparelho, e o PIN só na memória (confirmar a sessão depois).
+        await lembrarPin(terminal, pessoa.id, valor).catch(() => undefined);
+        guardarPinNaMemoria(pessoa.id, valor);
         await entrarComPin({
           bilhete: r.bilhete,
           pessoa,
@@ -102,7 +181,8 @@ export function Terminal({ terminal, onSenha, onDesligado }: { terminal: Termina
       }
     } catch (err) {
       setCodigo("");
-      setMsg({ texto: err instanceof Error ? err.message : "Sem ligação ao servidor.", tipo: "erro" });
+      const texto = err instanceof Error ? err.message : "Sem ligação ao servidor.";
+      setMsg({ texto: /Sem ligação/.test(texto) ? SEM_CHAVE : texto, tipo: "erro" });
     } finally {
       setOcupado(false);
     }
@@ -172,6 +252,14 @@ export function Terminal({ terminal, onSenha, onDesligado }: { terminal: Termina
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-6 sm:px-6">
         <h1 className="font-display text-2xl font-bold tracking-tight">Quem vai entrar?</h1>
         <p className="mt-1 text-[15px] text-muted">Toque no seu nome e escreva o seu PIN.</p>
+        {semRede && lista && (
+          <div className="mt-4 flex items-start gap-2.5 rounded-xl bg-divider px-4 py-3 text-sm" role="status">
+            <WifiOff size={18} aria-hidden className="mt-0.5 shrink-0" />
+            <p>
+              <span className="font-semibold">Sem internet.</span> Entra quem já entrou neste aparelho com o PIN, com internet, nos últimos 3 dias. Os pedidos ficam guardados e seguem quando a ligação voltar; a conta fecha-se e a factura sai com internet.
+            </p>
+          </div>
+        )}
         {avisoPin && (
           <p className="mt-4 rounded-xl bg-divider px-4 py-3 text-sm font-medium" role="status">{avisoPin}</p>
         )}
@@ -202,9 +290,11 @@ export function Terminal({ terminal, onSenha, onDesligado }: { terminal: Termina
                 >
                   <Iniciais texto={iniciais(p.nome)} />
                   <span className="line-clamp-2 text-[15px] leading-snug font-semibold">{p.nome}</span>
-                  {bloqueios[p.id] && new Date(bloqueios[p.id]).getTime() > agora && (
+                  {bloqueios[p.id] && new Date(bloqueios[p.id]).getTime() > agora ? (
                     <span className="pill"><Lock size={12} aria-hidden />PIN bloqueado</span>
-                  )}
+                  ) : semRede && !entraSemRede(p) ? (
+                    <span className="pill"><WifiOff size={12} aria-hidden />Precisa de internet</span>
+                  ) : null}
                 </button>
               </li>
             ))}
