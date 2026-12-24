@@ -132,10 +132,14 @@ export function MesaSemRede({ eu, local: localId, pedido: pedidoId }: { eu: Eu; 
     setAviso(null);
     try {
       const r = await enviarLocal(local.id, eu);
-      if (r.erroImpressao) setAviso({ tipo: "erro", texto: `O talão não saiu (${r.erroImpressao}). Toque em «Imprimir outra vez» no envio, ou diga o pedido à cozinha.` });
-      else if (r.resposta?.estado === "recusado") setAviso({ tipo: "erro", texto: r.resposta.mensagem ?? "O BOSS recusou estes artigos. Lance-os à mão." });
-      else if (r.resposta?.mensagem) setAviso({ tipo: "ok", texto: r.resposta.mensagem });
-      else setAviso({ tipo: "ok", texto: r.resposta ? "Talão impresso e pedido no BOSS." : "Talão impresso. O pedido segue para o BOSS quando a ligação voltar." });
+      // As duas mensagens contam: o talão que não saiu e o que o BOSS respondeu (uma recusa não pode ficar escondida).
+      const partes: string[] = [];
+      if (r.erroImpressao) partes.push(`O talão não saiu (${r.erroImpressao}). Toque em «Imprimir outra vez» no envio, ou diga o pedido à cozinha.`);
+      if (r.resposta?.estado === "recusado") partes.push(r.resposta.mensagem ?? "O BOSS recusou estes artigos. Lance-os à mão.");
+      else if (r.resposta?.mensagem) partes.push(r.resposta.mensagem);
+      if (partes.length === 0) partes.push(r.resposta ? "Talão impresso e pedido no BOSS." : "Talão impresso. O pedido segue para o BOSS quando a ligação voltar.");
+      const mal = !!r.erroImpressao || r.resposta?.estado === "recusado" || r.resposta?.estado === "aviso";
+      setAviso({ tipo: mal ? "erro" : "ok", texto: partes.join(" ") });
     } catch (e) {
       setAviso({ tipo: "erro", texto: mensagem(e) });
     } finally {

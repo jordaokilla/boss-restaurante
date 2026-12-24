@@ -113,16 +113,23 @@ export async function enfileirar<A>(tipo: string, args: A, descricao: string): P
  * Devolve a resposta do servidor ou `{ guardada: true }` quando ficou no aparelho para seguir depois.
  */
 export async function fazer<A>(tipo: string, args: A, descricao: string): Promise<{ accao: Accao<A>; resposta: RespostaEnvio | null }> {
-  const accao = await enfileirar(tipo, args, descricao);
+  return enviarJa(await enfileirar(tipo, args, descricao));
+}
+
+/** Envia já uma acção que está na fila (havendo ligação) e devolve a resposta, como `fazer`. */
+export async function enviarJa<A>(accao: Accao<A>): Promise<{ accao: Accao<A>; resposta: RespostaEnvio | null }> {
   if (!estaLigado()) return { accao, resposta: null };
   await enviarFila();
   // Se já havia um envio a correr (que não a incluía), envia outra vez.
   if (estaLigado() && cache.find((x) => x.id === accao.id)?.estado === "por_enviar") await enviarFila();
   const depois = cache.find((x) => x.id === accao.id) as Accao<A> | undefined;
   if (!depois || depois.estado === "por_enviar" || depois.estado === "a_enviar") return { accao, resposta: null };
-  // Respondida logo: o ecrã mostra o resultado, e a acção não fica na lista do que se fez sem internet.
-  await apagar("fila", `${prefixo(depois.ambito)}${depois.id}`);
-  await recarregar();
+  // Respondida logo e sem problemas: não fica na lista do que se fez sem internet. Um aviso ou uma recusa ficam na fila
+  // até alguém carregar em «Percebi»: o ecrã costuma mudar logo a seguir e a mensagem perdia-se.
+  if (depois.estado === "feito") {
+    await apagar("fila", `${prefixo(depois.ambito)}${depois.id}`);
+    await recarregar();
+  }
   return { accao: depois, resposta: { estado: depois.estado as RespostaEnvio["estado"], mensagem: depois.mensagem, resultado: depois.resultado } };
 }
 
