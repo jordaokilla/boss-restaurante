@@ -14,6 +14,7 @@ import { Dividir, parteNova } from "@/components/Dividir";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { BotaoTalao } from "@/components/BotaoTalao";
+import { ImprimirOuEnviar } from "@/components/ImprimirOuEnviar";
 
 type Cliente = { id: string; nome: string; nif: string };
 
@@ -323,7 +324,14 @@ export function Conta({ eu }: { eu: Eu }) {
           <p className="mt-4 rounded-xl bg-divider px-4 py-3 font-mono text-sm">{factura.factura_numero}</p>
           <p className="mt-3 text-sm text-muted">A Factura-Recibo já está no BOSS, em Facturas. O envio à AGT segue em segundo plano.</p>
           {!factura.fechado && <p className="mt-3 rounded-xl bg-accent-soft px-4 py-3 text-[15px] font-semibold text-accent-text">Falta pagar {kz(factura.falta)}. A mesa continua aberta.</p>}
-          <div className="mt-5"><BotaoTalao factura={factura.factura_id} largura={largura} /></div>
+          <div className="mt-5">
+            <ImprimirOuEnviar
+              key={factura.factura_id}
+              esquema="restaurante"
+              chave={factura.factura_id}
+              imprimir={(classe) => <BotaoTalao factura={factura.factura_id} largura={largura} className={classe} />}
+            />
+          </div>
           {factura.fechado ? (
             <Link href="/sala" className="btn btn-ghost mt-2 w-full">Voltar à sala</Link>
           ) : (
