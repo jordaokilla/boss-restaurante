@@ -155,8 +155,17 @@ export async function imprimirHtml(html: string, largura: ReceiptWidth, nomeDoFi
   else await partilhar(await ficheiroDoHtml(html, largura, nomeDoFicheiro));
 }
 
-/** No iPhone e na aplicação instalada o talão segue em PDF: estes ficheiros têm de estar no aparelho antes de a rede cair. */
+/** O talão de uma factura emitida neste aparelho sem internet (lib/contingencia.ts), com os dados já feitos. */
+export async function imprimirTalaoSemInternet(dados: ReceiptData, largura: ReceiptWidth, nomeDoFicheiro: string): Promise<void> {
+  await imprimirHtml(buildReceiptHtml(dados, largura), largura, nomeDoFicheiro);
+}
+
+/**
+ * Os ficheiros que a impressão sem internet precisa têm de estar no aparelho antes de a rede cair: o QR da factura
+ * (sempre) e, no iPhone e na aplicação instalada, os que fazem o PDF.
+ */
 export function prepararImpressaoSemRede() {
+  void import("qrcode").catch(() => undefined);
   if (imprimeNaMoldura()) return;
   void import("html-to-image").catch(() => undefined);
   void import("jspdf").catch(() => undefined);
