@@ -17,6 +17,8 @@ type Modo = "escolher" | "imprimir" | "email" | "a_enviar" | "enviado";
 /** Aspecto das duas opções: iguais, lado a lado, para se ler como escolha. */
 export const OPCAO = "btn btn-ghost min-h-20 w-full flex-col gap-1.5";
 
+const SEM_INTERNET = "Sem internet não dá para enviar por e-mail. Imprima a factura ou envie quando a ligação voltar.";
+
 async function erroDaFuncao(error: unknown): Promise<string> {
   const ctx = (error as { context?: unknown })?.context;
   if (ctx instanceof Response) {
@@ -59,6 +61,10 @@ export function ImprimirOuEnviar({ esquema, chave, imprimir, painelImprimir, sem
     setErro(null);
     setAviso(null);
     setModo("email");
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setErro(SEM_INTERNET);
+      return;
+    }
     if (dados) return;
     const { data, error } = await supabase().schema(esquema).rpc("factura_email", { [parametro(esquema)]: chave, p_email: null });
     if (error) {
@@ -76,6 +82,10 @@ export function ImprimirOuEnviar({ esquema, chave, imprimir, painelImprimir, sem
     setAviso(null);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
       setErro("Escreva um e-mail válido (ex.: nome@empresa.ao).");
+      return;
+    }
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setErro(SEM_INTERNET);
       return;
     }
     setModo("a_enviar");
