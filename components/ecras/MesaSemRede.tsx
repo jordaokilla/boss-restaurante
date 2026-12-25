@@ -50,7 +50,7 @@ function EditarLinhaLocal({ linha, onGuardar, onFechar }: { linha: LinhaLocal; o
 /**
  * A mesa (ou a venda ao balcão) sem internet, neste aparelho: o menu e o pedido vêm da cópia guardada, os artigos
  * juntam-se no aparelho e «Enviar para a cozinha» imprime o talão e guarda o envio, que segue para o BOSS quando a
- * ligação voltar. «Cobrar» emite a Factura-Recibo neste aparelho (contingência), que segue para o BOSS e para a AGT
+ * ligação voltar. «Cobrar» emite a Factura-Recibo neste aparelho (contingência), que segue para o BOSS
  * quando a ligação voltar; a mesa fica livre.
  *
  * `local`: o pedido aberto neste aparelho (/mesa?l=…). `pedido`: um pedido do BOSS que já estava aberto (/mesa?p=…).
@@ -136,7 +136,7 @@ export function MesaSemRede({ eu, local: localId, pedido: pedidoId }: { eu: Eu; 
         )}
         <p className="flex gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
           <CloudOff size={16} aria-hidden className="mt-0.5 shrink-0" />
-          <span>{local.paga.chegou ? "A factura já chegou ao BOSS." : "Factura emitida neste aparelho sem internet. Segue para o BOSS e para a AGT quando a ligação voltar."}{local.tipo === "mesa" ? " A mesa já está livre." : ""}</span>
+          <span>{local.paga.chegou ? "A factura já chegou ao BOSS." : "Factura emitida neste aparelho sem internet. Segue para o BOSS quando a ligação voltar."}{local.tipo === "mesa" ? " A mesa já está livre." : ""}</span>
         </p>
         {aviso && (
           <p className={`rounded-xl px-4 py-3 text-sm font-medium ${aviso.tipo === "erro" ? "bg-danger-soft text-danger" : "bg-success-soft text-success"}`} role={aviso.tipo === "erro" ? "alert" : "status"}>{aviso.texto}</p>
@@ -214,8 +214,8 @@ export function MesaSemRede({ eu, local: localId, pedido: pedidoId }: { eu: Eu; 
 
       <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
         {local?.tipo === "balcao" || (!local && doBoss?.pedido.tipo === "balcao")
-          ? "Ao enviar, o talão sai na impressora para a cozinha. Para cobrar, a factura sai deste aparelho e segue para a AGT quando a internet voltar."
-          : "Esta mesa fica só neste aparelho até a ligação voltar. Ao enviar, o talão sai na impressora para a cozinha. Para cobrar, a factura sai deste aparelho e segue para a AGT quando a internet voltar."}
+          ? "Ao enviar, o talão sai na impressora para a cozinha. Para cobrar, a factura sai deste aparelho e segue para o BOSS quando a internet voltar."
+          : "Esta mesa fica só neste aparelho até a ligação voltar. Ao enviar, o talão sai na impressora para a cozinha. Para cobrar, a factura sai deste aparelho e segue para o BOSS quando a internet voltar."}
         {doBoss?.copiaEm ? ` O que já estava no BOSS é a cópia das ${hora(new Date(doBoss.copiaEm).toISOString())}.` : ""}
       </p>
 

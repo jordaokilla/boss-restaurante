@@ -22,7 +22,7 @@ export function FaixaSemRede({ papel, comPin }: { papel: Papel; comPin: boolean 
   const feitas = fila.filter((a) => a.estado === "feito");
   const sala = papel === "gerente" || papel === "empregado";
   const oQue = sala
-    ? `Pode abrir mesas e vendas ao balcão e lançar pedidos neste aparelho: ao enviar, o talão sai na impressora para a cozinha. Cada mesa fica só neste aparelho até a ligação voltar. Para cobrar, a factura sai deste aparelho e segue para o BOSS e para a AGT quando a internet voltar.${comPin ? " Ao «Trocar», só entra sem internet quem já entrou com o PIN neste aparelho com internet nos últimos 3 dias." : ""}`
+    ? `Pode abrir mesas e vendas ao balcão e lançar pedidos neste aparelho: ao enviar, o talão sai na impressora para a cozinha. Cada mesa fica só neste aparelho até a ligação voltar. Para cobrar, a factura sai deste aparelho e segue para o BOSS quando a internet voltar.${comPin ? " Ao «Trocar», só entra sem internet quem já entrou com o PIN neste aparelho com internet nos últimos 3 dias." : ""}`
     : "Este ecrã não recebe pedidos novos: siga os talões impressos. Quando a ligação voltar, o que foi pedido em papel não aparece aqui outra vez.";
 
   if (ligado && pendentes.length === 0 && problemas.length === 0 && feitas.length === 0) return null;

@@ -5,7 +5,7 @@ import { mensagem } from "@/lib/api";
 import { FORMA, kz, quantidade } from "@/lib/formato";
 import { repartir, type Parte } from "@/lib/partes";
 import { consumosDaConta, cobrarLocal, type PedidoLocal } from "@/lib/semRede";
-import { MENCAO, clientesGuardados, dadosDoTalaoSemInternet, ouvirProntidao, preverFactura, prontidao, type FacturaSemInternet, type Prontidao } from "@/lib/contingencia";
+import { clientesGuardados, dadosDoTalaoSemInternet, ouvirProntidao, preverFactura, prontidao, type FacturaSemInternet, type Prontidao } from "@/lib/contingencia";
 import { problemaDoNif, soNif, type Consumo, type LinhaDaFactura } from "@/lib/contingenciaContas";
 import { imprimirTalaoSemInternet } from "@/lib/imprimirTalao";
 import type { Eu, Forma, Pedido } from "@/lib/tipos";
@@ -177,7 +177,7 @@ export function CobrarSemRede({ eu, local, doBoss, onPaga }: {
       {pronto.avisar && <p className="rounded-xl bg-accent-soft px-4 py-3 text-sm font-medium text-accent-text">{pronto.avisar}</p>}
       <p className="flex gap-2 text-sm text-muted">
         <CloudOff size={16} aria-hidden className="mt-0.5 shrink-0" />
-        <span>A Factura-Recibo sai deste aparelho com a menção «{MENCAO.replace(/\.$/, "")}» e segue para o BOSS e para a AGT quando a ligação voltar. {local?.tipo === "balcao" || doBoss?.pedido.tipo === "balcao" ? "" : "A mesa fica livre."}</span>
+        <span>A Factura-Recibo sai deste aparelho e segue para o BOSS quando a ligação voltar. {local?.tipo === "balcao" || doBoss?.pedido.tipo === "balcao" ? "" : "A mesa fica livre."}</span>
       </p>
       {erro && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">{erro}</p>}
       <button type="button" className="btn btn-primary w-full" disabled={ocupado || !pagamentoPronto || !!problemaNif} onClick={emitir}>
