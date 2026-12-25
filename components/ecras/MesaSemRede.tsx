@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, CloudOff, Minus, Plus, Printer } from "lucide-react";
+import { ArrowLeft, CheckCircle2, CloudOff, Minus, Plus, Printer, Wallet } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
-import { ESTADO_LINHA, hora, kz, nomeDoPedido, quantidade } from "@/lib/formato";
+import { ESTADO_LINHA, FORMA, hora, kz, nomeDoPedido, quantidade } from "@/lib/formato";
 import {
   CHAVES, abrirLocal, adicionarLocal, alterarLocal, cancelarLocal, comCopia, enviarLocal, ir, nomeLocal, ouvirLocais,
   pedidoLocal, porChegar, reimprimir, type LinhaLocal, type PedidoLocal,
@@ -14,6 +14,7 @@ import type { Categoria, Eu, Pedido } from "@/lib/tipos";
 import { Carregar } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { Miniatura } from "@/components/Miniatura";
+import { CobrarSemRede, imprimirFacturaSemInternet } from "./CobrarSemRede";
 
 const totalDe = (linhas: LinhaLocal[]) => linhas.reduce((s, x) => s + x.preco * x.quantidade, 0);
 
@@ -49,7 +50,8 @@ function EditarLinhaLocal({ linha, onGuardar, onFechar }: { linha: LinhaLocal; o
 /**
  * A mesa (ou a venda ao balcão) sem internet, neste aparelho: o menu e o pedido vêm da cópia guardada, os artigos
  * juntam-se no aparelho e «Enviar para a cozinha» imprime o talão e guarda o envio, que segue para o BOSS quando a
- * ligação voltar. A conta não se fecha aqui: precisa de internet (a factura).
+ * ligação voltar. «Cobrar» emite a Factura-Recibo neste aparelho (contingência), que segue para o BOSS e para a AGT
+ * quando a ligação voltar; a mesa fica livre.
  *
  * `local`: o pedido aberto neste aparelho (/mesa?l=…). `pedido`: um pedido do BOSS que já estava aberto (/mesa?p=…).
  */
@@ -64,6 +66,11 @@ export function MesaSemRede({ eu, local: localId, pedido: pedidoId }: { eu: Eu; 
   const [aEditar, setAEditar] = useState<LinhaLocal | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
+  const [aCobrar, setACobrar] = useState(false);
+  const [aImprimir, setAImprimir] = useState(false);
+  // Lembra que a conta foi paga aqui, para depois de a factura chegar ao BOSS (e o pedido sair do aparelho).
+  const [foiPaga, setFoiPaga] = useState(false);
+  if (local?.paga && !foiPaga) setFoiPaga(true);
   const idDoBoss = local?.pedido ?? pedidoId;
   const ultimoDoBoss = useRef<string | null>(idDoBoss);
   useEffect(() => {
@@ -86,23 +93,64 @@ export function MesaSemRede({ eu, local: localId, pedido: pedidoId }: { eu: Eu; 
   const sumiu = !local && !!localId;
   useEffect(() => {
     if (!sumiu || !ligado) return;
-    router.replace(ultimoDoBoss.current ? `/mesa?p=${ultimoDoBoss.current}` : "/sala");
-  }, [sumiu, ligado, router]);
+    router.replace(!foiPaga && ultimoDoBoss.current ? `/mesa?p=${ultimoDoBoss.current}` : "/sala");
+  }, [sumiu, ligado, router, foiPaga]);
   // Com ligação e nada por enviar num pedido do BOSS, volta ao ecrã de sempre.
   useEffect(() => {
-    if (ligado && !localId && pedidoId && (!local || local.por_enviar.length === 0)) router.replace(`/mesa?p=${pedidoId}`);
+    if (ligado && !localId && pedidoId && (!local || (local.por_enviar.length === 0 && !local.paga))) router.replace(`/mesa?p=${pedidoId}`);
   }, [ligado, localId, pedidoId, local, router]);
 
   if (sumiu) {
     return (
       <div className="card p-5">
-        <p className="font-display font-bold">Este pedido já chegou ao BOSS.</p>
-        <p className="mt-1 text-sm text-muted">Abra-o na sala para fechar a conta.</p>
+        <p className="font-display font-bold">{foiPaga ? "Esta conta já foi paga e a factura já está no BOSS." : "Este pedido já chegou ao BOSS."}</p>
+        <p className="mt-1 text-sm text-muted">{foiPaga ? "Pode voltar a imprimir o talão em Facturas, no BOSS." : "Abra-o na sala para fechar a conta."}</p>
         <Link href="/sala" className="btn btn-ghost btn-sm mt-3">Voltar à sala</Link>
       </div>
     );
   }
   if (!local && !doBoss) return <Carregar />;
+
+  if (local?.paga) {
+    const f = local.paga.factura;
+    const reimprimirFactura = async () => {
+      setAImprimir(true);
+      const e = await imprimirFacturaSemInternet(eu, f);
+      setAImprimir(false);
+      setAviso(e ? { tipo: "erro", texto: `O talão não saiu (${e}).` } : null);
+    };
+    return (
+      <div className="mx-auto max-w-lg space-y-4">
+        <div className="card p-5 text-center">
+          <CheckCircle2 size={40} className="mx-auto text-success" aria-hidden />
+          <h1 className="h-title mt-2">Conta paga</h1>
+          <p className="mt-1 text-[15px] text-muted">{nomeLocal(local)} · {f.full_number} · {kz(f.total)}</p>
+          <p className="text-sm text-muted">{f.pagamentos.length === 1 ? FORMA[f.pagamentos[0].forma] : `Dividida por ${f.pagamentos.length}`}{f.cliente ? ` · ${f.cliente.nome} (NIF ${f.cliente.nif})` : ""}</p>
+        </div>
+        {f.pagamentos.length > 1 && (
+          <ul className="card divide-y divide-divider px-4 text-sm">
+            {f.pagamentos.map((g, i) => (
+              <li key={i} className="flex justify-between gap-3 py-2.5"><span>Pessoa {i + 1} · {FORMA[g.forma]}</span><span className="font-medium">{kz(g.valor)}</span></li>
+            ))}
+          </ul>
+        )}
+        <p className="flex gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
+          <CloudOff size={16} aria-hidden className="mt-0.5 shrink-0" />
+          <span>{local.paga.chegou ? "A factura já chegou ao BOSS." : "Factura emitida neste aparelho sem internet. Segue para o BOSS e para a AGT quando a ligação voltar."}{local.tipo === "mesa" ? " A mesa já está livre." : ""}</span>
+        </p>
+        {aviso && (
+          <p className={`rounded-xl px-4 py-3 text-sm font-medium ${aviso.tipo === "erro" ? "bg-danger-soft text-danger" : "bg-success-soft text-success"}`} role={aviso.tipo === "erro" ? "alert" : "status"}>{aviso.texto}</p>
+        )}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <button type="button" className="btn btn-ghost" disabled={aImprimir} onClick={reimprimirFactura}>
+            <Printer size={18} aria-hidden />
+            {aImprimir ? "A imprimir…" : "Imprimir outra vez"}
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => ir(router, "/sala")}>Voltar à sala</button>
+        </div>
+      </div>
+    );
+  }
 
   const titulo = local ? nomeLocal(local) : doBoss ? nomeDoPedido(doBoss.pedido) : "";
   const linhasBoss = (doBoss?.pedido.linhas ?? []).filter((x) => x.estado !== "anulado" && x.estado !== "por_confirmar");
@@ -166,8 +214,8 @@ export function MesaSemRede({ eu, local: localId, pedido: pedidoId }: { eu: Eu; 
 
       <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
         {local?.tipo === "balcao" || (!local && doBoss?.pedido.tipo === "balcao")
-          ? "Ao enviar, o talão sai na impressora para a cozinha. A factura emite-se quando a ligação voltar: até lá, esta venda fica em «Balcão» na sala."
-          : "Esta mesa fica só neste aparelho até a ligação voltar. Ao enviar, o talão sai na impressora para a cozinha; a conta fecha-se quando a internet voltar."}
+          ? "Ao enviar, o talão sai na impressora para a cozinha. Para cobrar, a factura sai deste aparelho e segue para a AGT quando a internet voltar."
+          : "Esta mesa fica só neste aparelho até a ligação voltar. Ao enviar, o talão sai na impressora para a cozinha. Para cobrar, a factura sai deste aparelho e segue para a AGT quando a internet voltar."}
         {doBoss?.copiaEm ? ` O que já estava no BOSS é a cópia das ${hora(new Date(doBoss.copiaEm).toISOString())}.` : ""}
       </p>
 
@@ -308,14 +356,36 @@ export function MesaSemRede({ eu, local: localId, pedido: pedidoId }: { eu: Eu; 
                 {ocupado ? "A imprimir…" : "Enviar para a cozinha"}
               </button>
             </>
+          ) : ligado ? (
+            <>
+              <span className="self-center text-sm text-muted">A acabar de enviar para o BOSS. Depois, a conta fecha-se como sempre.</span>
+              <button type="button" className="btn btn-strong" disabled>Fechar conta · {kz(total)}</button>
+            </>
           ) : (
             <>
-              <span className="self-center text-sm text-muted">A conta fecha-se quando a ligação voltar.</span>
-              <button type="button" className="btn btn-strong" disabled>Fechar conta · {kz(total)}</button>
+              <span className="self-center text-sm text-muted">Sem internet: a factura sai deste aparelho.</span>
+              <button type="button" className="btn btn-strong" disabled={ocupado || total <= 0 || !!fechado && enviados.length === 0} onClick={() => { setAviso(null); setACobrar(true); }}>
+                <Wallet size={18} aria-hidden />
+                Cobrar · {kz(total)}
+              </button>
             </>
           )}
         </div>
       </div>
+
+      <Folha aberta={aCobrar} titulo={`Cobrar ${titulo}`} onFechar={() => setACobrar(false)}>
+        {aCobrar && (
+          <CobrarSemRede
+            eu={eu}
+            local={local}
+            doBoss={doBoss}
+            onPaga={(r) => {
+              setACobrar(false);
+              setAviso(r.erroImpressao ? { tipo: "erro", texto: `A conta ficou paga, mas o talão não saiu (${r.erroImpressao}). Toque em «Imprimir outra vez».` } : { tipo: "ok", texto: "Conta paga. O talão da factura saiu na impressora." });
+            }}
+          />
+        )}
+      </Folha>
 
       <Folha aberta={!!aEditar} titulo={aEditar ? aEditar.nome : ""} onFechar={() => setAEditar(null)}>
         {aEditar && local && <EditarLinhaLocal key={aEditar.id} linha={aEditar} onGuardar={(q, n) => alterarLocal(local.id, aEditar.id, q, n)} onFechar={() => setAEditar(null)} />}
