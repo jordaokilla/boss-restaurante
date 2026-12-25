@@ -136,7 +136,7 @@ try {
   await p.getByRole("tab", { name: "Bebidas" }).click();
   await p.getByRole("button", { name: /^Sumo de múcua/ }).click();
   t = await texto(p);
-  ok(/Balcão S2/.test(t) && /A factura emite-se quando a ligação voltar/.test(t), "venda ao balcão sem internet: diz que a factura sai quando a ligação voltar", t.slice(0, 400));
+  ok(/Balcão S2/.test(t) && /a factura sai deste aparelho/.test(t), "venda ao balcão sem internet: diz que a factura sai deste aparelho", t.slice(0, 400));
   await foto(p, "05-balcao-sem-internet");
   await p.getByRole("button", { name: "Enviar para a cozinha" }).click();
   await p.getByText(/Talão impresso/).waitFor();
@@ -159,8 +159,8 @@ try {
   await foto(p, "07-mesa-aberta-antes");
   await p.getByRole("button", { name: "Enviar para a cozinha" }).click();
   await p.getByText(/Talão impresso/).waitFor();
-  const fechar = p.getByRole("button", { name: /Fechar conta/ });
-  ok(await fechar.isDisabled(), "sem internet, a conta não se fecha");
+  // (cobrar sem internet tem as suas provas: provas_cobrar_sem_rede.mjs)
+  ok(await p.getByRole("button", { name: /^Cobrar/ }).isVisible(), "sem internet, a conta cobra-se neste aparelho");
 
   // ── A ligação volta: a fila envia tudo, por ordem.
   await E.offline(false);

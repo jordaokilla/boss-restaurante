@@ -33,8 +33,8 @@ export function fixtures(papel = "empregado") {
   const pedido3 = {
     ...p3,
     linhas: [
-      { id: "l1", product_id: null, nome: "Mufete", quantidade: 2, nota: null, preco: 9500, estado: "servido", origem: "equipa", estacao_id: COZ, facturada: 0, criado_em: desde, anulado_motivo: null },
-      { id: "l2", product_id: null, nome: "Cuca", quantidade: 2, nota: null, preco: 1200, estado: "servido", origem: "equipa", estacao_id: BAR, facturada: 0, criado_em: desde, anulado_motivo: null },
+      { id: "l1", product_id: artigo("Mufete").product_id, nome: "Mufete", quantidade: 2, nota: null, preco: 9500, estado: "servido", origem: "equipa", estacao_id: COZ, facturada: 0, criado_em: desde, anulado_motivo: null },
+      { id: "l2", product_id: artigo("Cuca").product_id, nome: "Cuca", quantidade: 2, nota: null, preco: 1200, estado: "servido", origem: "equipa", estacao_id: BAR, facturada: 0, criado_em: desde, anulado_motivo: null },
     ],
     facturas: [], pagamentos: [], fechado_em: null,
   };

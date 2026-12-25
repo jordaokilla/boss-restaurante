@@ -22,7 +22,7 @@ export function FaixaSemRede({ papel, comPin }: { papel: Papel; comPin: boolean 
   const feitas = fila.filter((a) => a.estado === "feito");
   const sala = papel === "gerente" || papel === "empregado";
   const oQue = sala
-    ? `Pode abrir mesas e vendas ao balcão e lançar pedidos neste aparelho: ao enviar, o talão sai na impressora para a cozinha. Cada mesa fica só neste aparelho até a ligação voltar. As contas fecham-se e as facturas emitem-se quando a internet voltar.${comPin ? " Não carregue em «Trocar»: sem internet, ninguém consegue entrar." : ""}`
+    ? `Pode abrir mesas e vendas ao balcão e lançar pedidos neste aparelho: ao enviar, o talão sai na impressora para a cozinha. Cada mesa fica só neste aparelho até a ligação voltar. Para cobrar, a factura sai deste aparelho e segue para o BOSS e para a AGT quando a internet voltar.${comPin ? " Ao «Trocar», só entra sem internet quem já entrou com o PIN neste aparelho com internet nos últimos 3 dias." : ""}`
     : "Este ecrã não recebe pedidos novos: siga os talões impressos. Quando a ligação voltar, o que foi pedido em papel não aparece aqui outra vez.";
 
   if (ligado && pendentes.length === 0 && problemas.length === 0 && feitas.length === 0) return null;
@@ -45,7 +45,7 @@ export function FaixaSemRede({ papel, comPin }: { papel: Papel; comPin: boolean 
         <div className="border-b border-line bg-accent-soft text-accent-text">
           <div className="container-x flex items-center gap-2 py-2.5 text-sm font-medium">
             <RefreshCw size={15} aria-hidden className="shrink-0 animate-spin" />
-            A enviar ao BOSS {plural(pendentes.length, "pedido feito sem internet", "pedidos feitos sem internet")}…
+            A enviar ao BOSS {plural(pendentes.length, "envio feito sem internet", "envios feitos sem internet")}…
           </div>
         </div>
       )}
@@ -56,8 +56,8 @@ export function FaixaSemRede({ papel, comPin }: { papel: Papel; comPin: boolean 
               {problemas.length > 0 ? <AlertTriangle size={15} aria-hidden className="shrink-0" /> : <CheckCircle2 size={15} aria-hidden className="shrink-0" />}
               <span className="flex-1">
                 {problemas.length > 0
-                  ? `${plural(problemas.length, "pedido feito sem internet precisa", "pedidos feitos sem internet precisam")} da sua atenção.`
-                  : `${plural(feitas.length, "pedido feito sem internet chegou", "pedidos feitos sem internet chegaram")} ao BOSS.`}
+                  ? `${plural(problemas.length, "envio feito sem internet precisa", "envios feitos sem internet precisam")} da sua atenção.`
+                  : `${plural(feitas.length, "envio feito sem internet chegou", "envios feitos sem internet chegaram")} ao BOSS.`}
               </span>
               <span className="font-bold underline">{aberta ? "Fechar" : "Ver"}</span>
             </button>

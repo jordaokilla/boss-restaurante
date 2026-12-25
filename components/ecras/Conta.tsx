@@ -1,14 +1,16 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, BedDouble, CheckCircle2, Minus, Plus, UserPlus } from "lucide-react";
-import { api, mensagem } from "@/lib/api";
+import { SEM_LIGACAO, api, eFalhaDeRede, mensagem } from "@/lib/api";
+import { useAoVivo } from "@/lib/aoVivo";
 import { BASE_DE_TESTES } from "@/lib/config";
 import { emSessaoPin, supabase } from "@/lib/supabase";
 import { FORMA, kz, nomeDoPedido, quantidade } from "@/lib/formato";
 import type { Conta as ContaT, Escolha, Eu, Factura, FacturaDoPedido, Forma, QuartoHospedado } from "@/lib/tipos";
-import { MAX_PARTES, MIN_PARTES, escreverValor, repartir, type Parte, type Reparticao } from "@/lib/partes";
+import { repartir, type Parte } from "@/lib/partes";
+import { Dividir, parteNova } from "@/components/Dividir";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { BotaoTalao } from "@/components/BotaoTalao";
@@ -133,64 +135,6 @@ function enviarParaAgt(invoiceId: string) {
 }
 
 const FORMAS = Object.keys(FORMA) as Forma[];
-const parteNova = (): Parte => ({ valor: null, forma: null });
-
-/** Divisão do pagamento: quantas pessoas pagam, quanto paga cada uma e como. */
-function Dividir({ partes, contas, onMudar }: { partes: Parte[]; contas: Reparticao; onMudar: (p: Parte[]) => void }) {
-  const mudar = (i: number, parte: Partial<Parte>) => onMudar(partes.map((p, j) => (j === i ? { ...p, ...parte } : p)));
-  const aMao = partes.some((p) => p.valor !== null && p.valor.trim() !== "");
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-semibold" id="quantas">Quantas pessoas pagam</span>
-        <div className="flex items-center gap-2" role="group" aria-labelledby="quantas">
-          <button type="button" className="btn btn-ghost btn-sm px-2.5" aria-label="Menos uma pessoa" disabled={partes.length <= MIN_PARTES} onClick={() => onMudar(partes.slice(0, -1))}><Minus size={16} aria-hidden /></button>
-          <span className="w-8 text-center font-display text-lg font-bold" aria-live="polite">{partes.length}</span>
-          <button type="button" className="btn btn-ghost btn-sm px-2.5" aria-label="Mais uma pessoa" disabled={partes.length >= MAX_PARTES} onClick={() => onMudar([...partes, parteNova()])}><Plus size={16} aria-hidden /></button>
-        </div>
-      </div>
-      <ul className="space-y-2">
-        {partes.map((parte, i) => {
-          const valor = contas.valores[i];
-          return (
-            <li key={i} className="card p-3.5">
-              <div className="flex items-center justify-between gap-3">
-                <label className="text-sm font-semibold" htmlFor={`parte-${i}`}>Pessoa {i + 1}</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id={`parte-${i}`}
-                    className="field min-h-10 w-32 py-1.5 text-right"
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={parte.valor !== null ? parte.valor : valor != null ? escreverValor(valor) : ""}
-                    onChange={(e) => mudar(i, { valor: e.target.value })}
-                    onBlur={() => parte.valor !== null && parte.valor.trim() === "" && mudar(i, { valor: null })}
-                  />
-                  <span className="text-sm text-muted">Kz</span>
-                </div>
-              </div>
-              <fieldset className="mt-2.5">
-                <legend className="sr-only">Como paga a pessoa {i + 1}</legend>
-                <div className="grid grid-cols-3 gap-2">
-                  {FORMAS.map((f) => (
-                    <label key={f} className={`flex min-h-10 cursor-pointer items-center justify-center rounded-lg border px-1 text-center text-[13px] font-semibold ${parte.forma === f ? "border-strong bg-strong text-on-strong" : "border-line bg-surface"}`}>
-                      <input type="radio" name={`forma-${i}`} className="sr-only" checked={parte.forma === f} onChange={() => mudar(i, { forma: f })} />
-                      {FORMA[f]}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            </li>
-          );
-        })}
-      </ul>
-      {contas.problema === "invalido" && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">Há um valor que não é válido. Escreva só números, acima de zero.</p>}
-      {contas.problema === "passa" && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">As partes passam o total da conta{contas.diferenca < 0 ? ` em ${kz(-contas.diferenca / 100)}` : ""}.</p>}
-      {contas.problema === "falta" && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">Faltam {kz(contas.diferenca / 100)} por distribuir.</p>}
-      {aMao && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onMudar(partes.map((p) => ({ ...p, valor: null })))}>Repartir por igual</button>}
-    </div>
-  );
-}
 
 type Modo = "uma" | "dividir" | "separadas" | "quarto";
 type PorPagar = ContaT["por_pagar"][number];
@@ -216,14 +160,19 @@ function Facturas({ facturas, largura }: { facturas: FacturaDoPedido[]; largura:
 }
 
 /** Facturas separadas: o que esta pessoa paga, artigo a artigo. */
-function Separadas({ linhas, escolha, onMudar }: { linhas: PorPagar[]; escolha: Record<string, number>; onMudar: (e: Record<string, number>) => void }) {
+// Numa mesa, só se paga o que já foi à mesa (a base recusa o resto).
+const porEntregar = (l: PorPagar) => l.estado === "enviado" || l.estado === "a_preparar" || l.estado === "pronto";
+
+function Separadas({ linhas, escolha, onMudar, mesa }: { linhas: PorPagar[]; escolha: Record<string, number>; onMudar: (e: Record<string, number>) => void; mesa: boolean }) {
+  const bloqueada = (l: PorPagar) => mesa && porEntregar(l);
+  const livres = linhas.filter((l) => !bloqueada(l));
   const por = (l: PorPagar, q: number) => onMudar({ ...escolha, [l.id]: Math.max(0, Math.min(l.quantidade, q)) });
-  const tudo = linhas.every((l) => (escolha[l.id] ?? 0) >= l.quantidade);
+  const tudo = livres.length > 0 && livres.every((l) => (escolha[l.id] ?? 0) >= l.quantidade);
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-semibold">O que esta pessoa paga</span>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onMudar(tudo ? {} : Object.fromEntries(linhas.map((l) => [l.id, l.quantidade])))}>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={livres.length === 0} onClick={() => onMudar(tudo ? {} : Object.fromEntries(livres.map((l) => [l.id, l.quantidade])))}>
           {tudo ? "Limpar" : "Tudo o que falta"}
         </button>
       </div>
@@ -237,11 +186,12 @@ function Separadas({ linhas, escolha, onMudar }: { linhas: PorPagar[]; escolha: 
               <div className="min-w-0">
                 <p className="text-[15px] font-medium">{l.nome}</p>
                 <p className="text-sm text-muted">{kz(l.preco)} cada · {l.quantidade === 1 ? "falta 1" : `faltam ${quantidade(l.quantidade)}`}{l.nota ? ` · ${l.nota}` : ""}</p>
+                {bloqueada(l) && <p className="text-xs font-semibold text-accent-text">Ainda por entregar</p>}
               </div>
               <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label={`Quantidade de ${l.nome}`}>
                 <button type="button" className="btn btn-ghost btn-sm px-2.5" aria-label={`Menos ${l.nome}`} disabled={q <= 0} onClick={() => por(l, q - passo)}><Minus size={16} aria-hidden /></button>
                 <span className={`w-8 text-center font-display text-lg font-bold ${q > 0 ? "" : "text-muted"}`} aria-live="polite">{quantidade(q)}</span>
-                <button type="button" className="btn btn-ghost btn-sm px-2.5" aria-label={`Mais ${l.nome}`} disabled={q >= l.quantidade} onClick={() => por(l, q + passo)}><Plus size={16} aria-hidden /></button>
+                <button type="button" className="btn btn-ghost btn-sm px-2.5" aria-label={`Mais ${l.nome}`} disabled={q >= l.quantidade || bloqueada(l)} onClick={() => por(l, q + passo)}><Plus size={16} aria-hidden /></button>
               </div>
             </li>
           );
@@ -270,6 +220,9 @@ export function Conta({ eu }: { eu: Eu }) {
   const [quarto, setQuarto] = useState<string | null>(null);
   const [noQuarto, setNoQuarto] = useState<{ quarto: string; hospede: string; total: number } | null>(null);
   const [foiParaQuarto, setFoiParaQuarto] = useState<{ quarto: string; hospede: string; total: number } | null>(null);
+  // Uma tentativa de pagamento: repetida tal e qual depois de uma falha de rede, a base devolve a factura já emitida em
+  // vez de emitir outra. Muda depois de cada factura e quando a base recusa (a pessoa corrige e tenta de novo).
+  const tentativa = useRef<string | null>(null);
 
   const carregar = useCallback(async () => {
     if (!id) return;
@@ -279,6 +232,7 @@ export function Conta({ eu }: { eu: Eu }) {
       setCliente((actual) => actual ?? c.cliente);
       // Se a conta mudou entretanto, a escolha não pode passar do que falta pagar.
       setEscolha((actual) => Object.fromEntries(c.por_pagar.filter((l) => (actual[l.id] ?? 0) > 0).map((l) => [l.id, Math.min(actual[l.id], l.quantidade)])));
+      setErro((e) => (e === SEM_LIGACAO ? null : e));
     } catch (err) {
       setErro(mensagem(err));
     }
@@ -287,6 +241,8 @@ export function Conta({ eu }: { eu: Eu }) {
     const t = setTimeout(carregar, 0);
     return () => clearTimeout(t);
   }, [carregar]);
+  // Outro aparelho marca como servido ou anula: o aviso «Falta entregar» e os botões acompanham sem sair do ecrã.
+  useAoVivo(eu.company_id, carregar);
 
   // Os quartos só se pedem com a conta em curso; numa conta fechada sem factura, pergunta-se se foi para um quarto.
   const estado = conta?.pedido.estado;
@@ -411,6 +367,9 @@ export function Conta({ eu }: { eu: Eu }) {
     : modo === "separadas" ? totalDaParte !== null && totalDaParte > 0 && !!forma
     : !!forma;
   const jaPago = conta.facturas.length > 0;
+  // Numa mesa, a conta (inteira, dividida ou no quarto) só fecha depois de tudo servido.
+  const faltaEntregar = conta.pedido.tipo === "mesa" ? (conta.pedido.por_entregar ?? 0) : 0;
+  const bloqueadaPorEntregar = faltaEntregar > 0 && modo !== "separadas";
 
   return (
     <div className="mx-auto max-w-md space-y-4">
@@ -478,6 +437,14 @@ export function Conta({ eu }: { eu: Eu }) {
             <div className="flex items-baseline justify-between pt-1"><dt className="text-sm font-semibold">{jaPago ? "Falta pagar" : "Total"}</dt><dd className="font-display text-3xl font-extrabold">{kz(conta.total)}</dd></div>
           </dl>
 
+          {faltaEntregar > 0 && (
+            <div className="rounded-xl bg-accent-soft px-4 py-3 text-[15px] text-accent-text" role="alert">
+              <p className="font-semibold">{faltaEntregar === 1 ? "Falta entregar 1 artigo nesta mesa." : `Faltam entregar ${faltaEntregar} artigos nesta mesa.`}</p>
+              <p className="mt-1 text-sm">A conta fecha depois de tudo servido. No pedido, marque como servido o que já foi à mesa, ou anule o que o cliente já não quer. {modo === "separadas" ? "Nas facturas separadas, cada pessoa já pode pagar o que lhe foi servido." : ""}</p>
+              <Link href={`/mesa?p=${id}`} className="btn btn-ghost btn-sm mt-2">Voltar ao pedido</Link>
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-2" role="group" aria-label="Quem paga">
             <button type="button" className={`tab ${modo === "uma" ? "tab-on" : ""}`} aria-pressed={modo === "uma"} onClick={() => setModo("uma")}>Uma pessoa paga</button>
             <button type="button" className={`tab ${modo === "dividir" ? "tab-on" : ""}`} aria-pressed={modo === "dividir"} onClick={() => setModo("dividir")}>Dividir a conta</button>
@@ -492,7 +459,7 @@ export function Conta({ eu }: { eu: Eu }) {
           {modo === "separadas" && (
             conta.por_pagar.length === 0
               ? <p className="card p-4 text-[15px] text-muted">Ainda não há artigos enviados para facturar.</p>
-              : <Separadas linhas={conta.por_pagar} escolha={escolha} onMudar={setEscolha} />
+              : <Separadas linhas={conta.por_pagar} escolha={escolha} onMudar={setEscolha} mesa={conta.pedido.tipo === "mesa"} />
           )}
 
           {modo === "quarto" ? (
@@ -514,7 +481,7 @@ export function Conta({ eu }: { eu: Eu }) {
               <button
                 type="button"
                 className="btn btn-strong w-full"
-                disabled={ocupado || !quarto || conta.total <= 0}
+                disabled={ocupado || !quarto || conta.total <= 0 || bloqueadaPorEntregar}
                 onClick={async () => {
                   setOcupado(true);
                   setErro(null);
@@ -565,19 +532,23 @@ export function Conta({ eu }: { eu: Eu }) {
           <button
             type="button"
             className="btn btn-strong w-full"
-            disabled={ocupado || !pagamentoPronto || !cliente || conta.total <= 0}
+            disabled={ocupado || !pagamentoPronto || !cliente || conta.total <= 0 || bloqueadaPorEntregar}
             onClick={async () => {
               setOcupado(true);
               setErro(null);
               try {
                 const outro = cliente && cliente.id !== conta.cliente?.id ? cliente.id : null;
+                tentativa.current ??= crypto.randomUUID();
                 const emitida =
-                  modo === "separadas" ? await api.facturarParte(id, seleccao, forma!, outro)
-                  : modo === "dividir" ? await api.fecharConta(id, null, outro, partes.map((p, i) => ({ forma: p.forma!, valor: contas.valores[i]! / 100 })))
-                  : await api.fecharConta(id, forma, outro);
+                  modo === "separadas" ? await api.facturarParte(id, seleccao, forma!, outro, tentativa.current)
+                  : modo === "dividir" ? await api.fecharConta(id, null, outro, partes.map((p, i) => ({ forma: p.forma!, valor: contas.valores[i]! / 100 })), conta.versao, tentativa.current)
+                  : await api.fecharConta(id, forma, outro, null, conta.versao, tentativa.current);
+                tentativa.current = null;
                 setFactura(emitida);
                 enviarParaAgt(emitida.invoice_id);
               } catch (err) {
+                // Sem resposta (rede): a mesma tentativa, para não emitir duas vezes. Recusada pela base: uma nova.
+                if (!eFalhaDeRede(err)) tentativa.current = null;
                 setErro(mensagem(err));
                 // A conta pode ter mudado noutro aparelho: volta a lê-la.
                 void carregar();

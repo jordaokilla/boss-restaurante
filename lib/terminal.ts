@@ -9,6 +9,7 @@
 // O bilhete fica no armazenamento da sessão do separador (sessionStorage): fechar a aplicação esquece-o.
 import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 import { lerRespostaPin, type Bilhete, type RespostaPin } from "./pinRegras";
+import { esquecerSemRede, esquecerPinNaMemoria } from "./pinSemRede";
 
 export interface TerminalGuardado {
   /** Segredo do aparelho (64 algarismos hexadecimais). Nunca sai deste aparelho, a não ser para a função. */
@@ -26,6 +27,13 @@ export interface SessaoPin {
   /** Definições do terminal no momento da entrada: sair sozinho ao fim de N minutos parado, e depois de cada pedido. */
   bloqueio_minutos: number;
   bloquear_apos_pedido: boolean;
+  /**
+   * A sessão abriu (ou continuou) sem internet, com o PIN conferido no aparelho (lib/pinSemRede.ts): o bilhete é o
+   * BILHETE_LOCAL e nada vai ao servidor até a sessão se confirmar lá, quando a ligação voltar.
+   */
+  local?: boolean;
+  /** Quando a pessoa entrou (ms), para a sessão sem internet não passar do turno. */
+  desde?: number;
 }
 
 const CHAVE_TERMINAL = "boss-restaurante-terminal";
@@ -73,6 +81,11 @@ export function terminalGuardado(): TerminalGuardado | null {
   return ultimo;
 }
 export function guardarTerminal(t: TerminalGuardado | null) {
+  // Terminal desligado ou trocado: a equipa e as chaves do PIN guardadas para entrar sem internet deixam de valer.
+  if (!t || t.id !== terminalGuardado()?.id) {
+    esquecerSemRede();
+    esquecerPinNaMemoria();
+  }
   escrever(local(), CHAVE_TERMINAL, t);
   avisar();
 }
@@ -117,6 +130,9 @@ export function ouvirTerminal(f: () => void): () => void {
 /** Chama a função `restaurante-pin`. Erros de rede lançam; as recusas vêm na resposta. */
 async function chamar(corpo: Record<string, unknown>, bilhete?: string): Promise<RespostaPin> {
   let r: Response;
+  // Num Wi-Fi sem internet o pedido pode ficar pendurado muito tempo: ao fim de 10 segundos conta como sem ligação.
+  const parar = new AbortController();
+  const limite = setTimeout(() => parar.abort(), 10_000);
   try {
     r = await fetch(`${SUPABASE_URL}/functions/v1/restaurante-pin`, {
       method: "POST",
@@ -127,9 +143,12 @@ async function chamar(corpo: Record<string, unknown>, bilhete?: string): Promise
       },
       body: JSON.stringify(corpo),
       cache: "no-store",
+      signal: parar.signal,
     });
   } catch {
     throw new Error("Sem ligação ao servidor. Verifique a internet e tente de novo.");
+  } finally {
+    clearTimeout(limite);
   }
   let dados: unknown = null;
   try {

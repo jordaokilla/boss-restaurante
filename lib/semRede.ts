@@ -7,17 +7,23 @@
  *  - Sem internet, o empregado abre a mesa ou a venda ao balcão neste aparelho, junta os artigos e envia: o aparelho
  *    imprime o talão para a cozinha e o bar e guarda o envio na fila. Cada mesa fica num só aparelho durante a falha
  *    (os outros não a vêem até a ligação voltar; se dois a abrirem, a base junta os artigos e avisa).
- *  - Não se fecham contas nem se emitem facturas sem internet: a conta fecha-se como sempre quando a ligação voltar.
+ *  - Cobrar sem internet (lib/contingencia.ts): a Factura-Recibo sai neste aparelho, com a série dele, e vai pela MESMA
+ *    fila (acção «pagar»), depois dos artigos da conta; quando a ligação voltar, o BOSS grava-a como foi impressa,
+ *    fecha a conta e envia-a à AGT. A mesa fica livre neste aparelho logo que a conta é paga.
  */
 import { api, eFalhaDeRede } from "./api";
 import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 import { imprimirPedido } from "./imprimirPedido";
 import { prepararImpressaoSemRede } from "./imprimirTalao";
 import { ambitoActual, apagarCopias, definirAmbito, guardarCopia, lerCopia } from "./sem-rede/copias";
-import { apagarFila, definirFalhaDeRede, definirSessaoTerminada, fazer, filaActual, mudouAmbito, ouvirFila, porEnviar, registarEnviador, type Accao, type RespostaEnvio } from "./sem-rede/fila";
+import { apagarFila, definirFalhaDeRede, definirSessaoTerminada, enfileirar, enviarJa, filaActual, mudouAmbito, ouvirFila, porEnviar, registarEnviador, type Accao, type RespostaEnvio } from "./sem-rede/fila";
 import { definirSonda, estaLigado } from "./sem-rede/ligacao";
 import { lerComCopia } from "./sem-rede/react";
-import type { Artigo, Eu, RespostaSemRede } from "./tipos";
+import { emSessaoPin, supabase } from "./supabase";
+import { BASE_DE_TESTES } from "./config";
+import { emitirSemInternet, marcarRecusada, prepararContingencia, produtoDoArtigo, registarPeriodo, type FacturaSemInternet } from "./contingencia";
+import type { Consumo } from "./contingenciaContas";
+import type { Artigo, Eu, Pagamento, Pedido, RespostaSemRede } from "./tipos";
 
 // ------------------------------------------------------------------ aparelho e âmbito
 
@@ -113,6 +119,7 @@ export function prepararSemRede(eu: Eu) {
   instalarArrumacao();
   prepararImpressaoSemRede();
   void aquecer(eu);
+  void prepararContingencia(eu, aparelhoId(), seriePorEnviar);
 }
 
 /**
@@ -175,6 +182,8 @@ async function aquecer(eu: Eu) {
 export interface LinhaLocal {
   id: string;
   item: string;
+  /** O produto do BOSS (para a factura sem internet). As linhas guardadas antes desta versão não o têm. */
+  produto?: string | null;
   nome: string;
   preco: number;
   quantidade: number;
@@ -198,6 +207,8 @@ export interface PedidoLocal {
   aberto_em: string;
   por_enviar: LinhaLocal[];
   enviados: EnvioLocal[];
+  /** A conta foi paga neste aparelho sem internet: a factura emitida e o envio dela na fila. */
+  paga?: { accao: string; factura: FacturaSemInternet; chegou?: boolean };
 }
 
 const CHAVE_LOCAIS = "pedidos-locais";
@@ -229,10 +240,15 @@ export function pedidosLocais(): PedidoLocal[] {
   return locais;
 }
 
-/** O pedido deste aparelho com este número, ou o que está ligado a este pedido do BOSS. */
+/** O pedido deste aparelho com este número, ou o que está ligado a este pedido do BOSS (o que ainda não foi pago primeiro). */
 export function pedidoLocal(id: string | null | undefined): PedidoLocal | null {
   if (!id) return null;
-  return locais.find((l) => l.id === id || l.pedido === id) ?? null;
+  return locais.find((l) => l.id === id) ?? locais.find((l) => l.pedido === id && !l.paga) ?? locais.find((l) => l.pedido === id) ?? null;
+}
+
+/** Os pedidos do BOSS que este aparelho já cobrou sem internet (na sala, essas mesas ficam livres). */
+export function pedidosPagosAqui(): Set<string> {
+  return new Set(locais.filter((l) => l.paga && l.pedido).map((l) => l.pedido as string));
 }
 
 export const nomeLocal = (l: Pick<PedidoLocal, "tipo" | "mesa_nome" | "numero">) =>
@@ -243,8 +259,10 @@ export const nomeLocal = (l: Pick<PedidoLocal, "tipo" | "mesa_nome" | "numero">)
  * (da cópia da sala), a que os artigos se vão juntar.
  */
 export async function abrirLocal(o: { mesa: string | null; mesa_nome: string | null; existente: string | null; pessoas?: number | null }): Promise<PedidoLocal> {
-  const ja = o.existente ? pedidoLocal(o.existente) : o.mesa ? locais.find((l) => l.mesa === o.mesa) ?? null : null;
-  if (ja) return ja;
+  // A conta que a mesa tinha já foi paga neste aparelho: os clientes novos têm um pedido novo.
+  if (o.existente && locais.some((l) => l.paga && (l.pedido === o.existente || l.id === o.existente))) o = { ...o, existente: null };
+  const ja = o.existente ? pedidoLocal(o.existente) : o.mesa ? locais.find((l) => l.mesa === o.mesa && !l.paga) ?? null : null;
+  if (ja && !ja.paga) return ja;
   const novo: PedidoLocal = {
     id: o.existente ?? uuid(),
     pedido: o.existente,
@@ -279,7 +297,7 @@ export async function adicionarLocal(id: string, a: Artigo, estacao: string | nu
     const igual = l.por_enviar.find((x) => x.item === a.id && !x.nota);
     const por_enviar = igual
       ? l.por_enviar.map((x) => (x === igual ? { ...x, quantidade: Math.min(99, x.quantidade + 1) } : x))
-      : [...l.por_enviar, { id: uuid(), item: a.id, nome: a.nome, preco: a.preco, quantidade: 1, nota: null, estacao_id: estacao }];
+      : [...l.por_enviar, { id: uuid(), item: a.id, produto: a.product_id ?? null, nome: a.nome, preco: a.preco, quantidade: 1, nota: null, estacao_id: estacao }];
     return { ...l, por_enviar };
   });
 }
@@ -337,6 +355,17 @@ export async function enviarLocal(id: string, eu: Eu): Promise<{ resposta: Respo
   // Primeiro sai do «por enviar» e fica gravado; um segundo toque já não encontra nada para enviar nem imprimir.
   const marca = `${A_GUARDAR}${em}`;
   await mudarLocal(l.id, (x) => ({ ...x, por_enviar: [], enviados: [...x.enviados, { envio: marca, em, linhas }] }));
+  const n = linhas.reduce((s, x) => s + x.quantidade, 0);
+  // O envio entra na fila ANTES de imprimir: no telemóvel, a impressão abre a partilha do PDF e o sistema pode fechar a
+  // aplicação nesse momento. Assim o envio nunca se perde: segue para o BOSS mesmo que o talão não tenha saído.
+  const accao = await enfileirar<ArgsPedido>("pedido", {
+    local: l.id,
+    pedido: l.pedido,
+    mesa: l.mesa,
+    pessoas: l.pessoas,
+    linhas: linhas.map((x) => ({ item: x.item, nome: x.nome, quantidade: x.quantidade, nota: x.nota, preco: x.preco })),
+  }, `${nomeLocal(l)}: ${n === 1 ? "1 artigo" : `${n} artigos`} para a cozinha`);
+  await mudarLocal(l.id, (x) => ({ ...x, enviados: x.enviados.map((e) => (e.envio === marca ? { ...e, envio: accao.id } : e)) }));
   let erroImpressao: string | null = null;
   try {
     await imprimirPedido({
@@ -351,21 +380,16 @@ export async function enviarLocal(id: string, eu: Eu): Promise<{ resposta: Respo
   } catch (e) {
     erroImpressao = (e as Error)?.message || "Não foi possível imprimir.";
   }
-  const n = linhas.reduce((s, x) => s + x.quantidade, 0);
-  const r = await fazer<ArgsPedido>("pedido", {
-    local: l.id,
-    pedido: l.pedido,
-    mesa: l.mesa,
-    pessoas: l.pessoas,
-    linhas: linhas.map((x) => ({ item: x.item, nome: x.nome, quantidade: x.quantidade, nota: x.nota, preco: x.preco })),
-  }, `${nomeLocal(l)}: ${n === 1 ? "1 artigo" : `${n} artigos`} para a cozinha`);
+  const r = await enviarJa(accao);
   const feita = (r.resposta?.resultado as RespostaSemRede | undefined) ?? null;
-  // Respondida logo, a acção já saiu da fila: o envio chegou e o pedido fica com o número do BOSS.
-  await mudarLocal(l.id, (x) => ({
-    ...x,
-    pedido: feita?.pedido_id ?? x.pedido,
-    enviados: x.enviados.map((e) => (e.envio === marca ? { ...e, envio: feita ? `${CHEGOU}${r.accao.id}` : r.accao.id } : e)),
-  }));
+  // Respondida logo: o envio chegou e o pedido fica com o número do BOSS.
+  if (feita) {
+    await mudarLocal(l.id, (x) => ({
+      ...x,
+      pedido: feita.pedido_id ?? x.pedido,
+      enviados: x.enviados.map((e) => (e.envio === accao.id ? { ...e, envio: `${CHEGOU}${accao.id}` } : e)),
+    }));
+  }
   await arrumarLocais();
   return { resposta: feita, erroImpressao };
 }
@@ -401,11 +425,14 @@ async function arrumarLocais(fila: Accao[] = filaActual()) {
   const novos: PedidoLocal[] = [];
   for (const l of locais) {
     let pedido = l.pedido;
-    const enviados = l.enviados.map((e) => {
+    const voltar: PedidoLocal["por_enviar"] = [];
+    const mapeados = l.enviados.map((e) => {
       if (e.envio.startsWith(CHEGOU)) return e;
       if (e.envio.startsWith(A_GUARDAR)) {
-        // A gravar na fila agora mesmo (ou ficou a meio, se a página fechou nesse instante).
-        return agora - Date.parse(e.em) > 2 * 60 * 1000 ? { ...e, envio: `${CHEGOU}?` } : e;
+        // A gravar na fila agora mesmo. Se ficou a meio (a página fechou nesse instante), os artigos voltam a «por
+        // enviar»: nunca se dão como chegados sem a fila o confirmar.
+        if (agora - Date.parse(e.em) > 2 * 60 * 1000) voltar.push(...e.linhas);
+        return agora - Date.parse(e.em) > 2 * 60 * 1000 ? null : e;
       }
       const a = naFila.get(e.envio);
       if (a && (a.estado === "por_enviar" || a.estado === "a_enviar")) return e;
@@ -413,15 +440,144 @@ async function arrumarLocais(fila: Accao[] = filaActual()) {
       if (r?.pedido_id) pedido = r.pedido_id;
       return { ...e, envio: `${CHEGOU}${e.envio}` };
     });
-    const x = enviados.some((e, i) => e !== l.enviados[i]) || pedido !== l.pedido ? { ...l, enviados, pedido } : l;
+    const enviados = mapeados.filter((e): e is EnvioLocal => e !== null);
+    // A factura da conta paga sem internet: chegou quando a fila já lhe tem resposta (ou já a arrumou).
+    let paga = l.paga;
+    if (paga && !paga.chegou) {
+      const a = naFila.get(paga.accao);
+      if (!a || (a.estado !== "por_enviar" && a.estado !== "a_enviar")) paga = { ...paga, chegou: true };
+    }
+    const mudouAqui = voltar.length > 0 || mapeados.some((e, i) => e !== l.enviados[i]) || pedido !== l.pedido || paga !== l.paga;
+    const x = mudouAqui ? { ...l, enviados, pedido, paga, por_enviar: [...l.por_enviar, ...voltar] } : l;
     if (x !== l) mudou = true;
-    if (x.por_enviar.length === 0 && x.enviados.length > 0 && !x.enviados.some(porChegar)) {
+    if (x.paga) {
+      // Paga: sai do aparelho quando a factura chegou ao BOSS (a partir daí, vê-se e reimprime-se lá).
+      if (x.paga.chegou && !x.enviados.some(porChegar)) {
+        mudou = true;
+        continue;
+      }
+    } else if (x.por_enviar.length === 0 && x.enviados.length > 0 && !x.enviados.some(porChegar)) {
       mudou = true;
       continue;
     }
     novos.push(x);
   }
   if (mudou) await gravarLocais(novos);
+}
+
+// ------------------------------------------------------------------ cobrar sem internet
+
+/** A série que ainda tem facturas na fila (então o aparelho sabe mais do que o BOSS). */
+function seriePorEnviar(serie: string): boolean {
+  return porEnviar().some((a) => a.tipo === "pagar" && (a.args as ArgsPagar).factura.serie === serie);
+}
+
+/** A última factura desta série que o aparelho ainda guarda (na fila ou numa conta paga). */
+function ultimaGuardada(serie: string): { numero: number; hash: string } | null {
+  const todas = [
+    ...filaActual().filter((a) => a.tipo === "pagar").map((a) => (a.args as ArgsPagar).factura),
+    ...locais.flatMap((l) => (l.paga ? [l.paga.factura] : [])),
+  ].filter((f) => f.serie === serie);
+  if (todas.length === 0) return null;
+  const f = todas.reduce((m, x) => (x.numero > m.numero ? x : m));
+  return { numero: f.numero, hash: f.hash };
+}
+
+/** O que a conta tem por pagar, como o aparelho o sabe: a cópia do pedido do BOSS e os envios feitos aqui depois dela. */
+export async function consumosDaConta(eu: Eu, l: PedidoLocal | null, doBoss: { pedido: Pedido; copiaEm: number | null } | null): Promise<{ consumos: Consumo[]; problema: null } | { consumos: null; problema: string }> {
+  const falha = (problema: string) => ({ consumos: null, problema });
+  if (l?.por_enviar.length) return falha("Envie primeiro para a cozinha os artigos por enviar.");
+  const consumos: Consumo[] = [];
+  let desde = 0;
+  const doMesmo = doBoss && (!l || !l.pedido || l.pedido === doBoss.pedido.id);
+  if (doMesmo && doBoss) {
+    const aberto = doBoss.pedido.estado === "aberto" || doBoss.pedido.estado === "conta_pedida";
+    if (aberto) {
+      for (const x of doBoss.pedido.linhas) {
+        if (x.estado === "anulado" || x.estado === "por_confirmar") continue;
+        const q = Math.round((x.quantidade - (x.facturada ?? 0)) * 1000) / 1000;
+        if (q <= 0) continue;
+        if (!x.product_id) return falha(`«${x.nome}» não tem produto do BOSS. Esta conta só se pode cobrar quando a ligação voltar.`);
+        consumos.push({ produto: x.product_id, nome: x.nome, quantidade: q });
+      }
+    }
+    // O que chegou ao BOSS depois da cópia não está nela (a cópia lida agora, com ligação, já tem tudo).
+    desde = doBoss.copiaEm ?? Date.now();
+  } else if (l && l.pedido && l.id === l.pedido) {
+    return falha("A conta que já estava no BOSS não está guardada neste aparelho. Só se pode cobrar quando a ligação voltar.");
+  }
+  for (const e of l?.enviados ?? []) {
+    if (!porChegar(e) && Date.parse(e.em) <= desde) continue;
+    for (const x of e.linhas) {
+      const produto = x.produto ?? (await produtoDoArtigo(eu, x.item));
+      if (!produto) return falha(`O produto de «${x.nome}» não está guardado neste aparelho. Esta conta só se pode cobrar quando a ligação voltar.`);
+      consumos.push({ produto, nome: x.nome, quantidade: x.quantidade });
+    }
+  }
+  if (consumos.length === 0) return falha("Não há nada por pagar nesta conta.");
+  return { consumos, problema: null };
+}
+
+export interface ArgsPagar {
+  local: string;
+  pedido: string | null;
+  factura: FacturaSemInternet;
+}
+
+registarEnviador("pagar", async (a) => {
+  const x = a as Accao<ArgsPagar>;
+  if (euActual?.papel !== "gerente" && euActual?.papel !== "empregado") throw new Error("A sessão terminou para os pedidos: à espera de um empregado de mesa.");
+  const f = x.args.factura;
+  const { data, error } = await supabase().schema("restaurante").rpc("pagar_contingencia", {
+    p_aparelho: f.aparelho, p_serie: f.serie, p_numero: f.numero, p_feita_em: f.feita_em, p_data: f.data,
+    p_local: x.args.local, p_pedido: x.args.pedido,
+    p_linhas: f.linhas.map((l) => ({ produto: l.produto, nome: l.nome, quantidade: l.quantidade, preco: l.preco, taxa: l.taxa, isencao: l.isencao, subtotal: l.subtotal, iva: l.iva })),
+    p_pagamentos: f.pagamentos, p_total: f.total, p_hash: f.hash,
+    p_cliente_nif: f.cliente?.nif ?? null, p_cliente_nome: f.cliente?.nome ?? null, p_emitida_por: f.emitida_por,
+  });
+  if (error) {
+    // A base recusou (não foi a rede): a factura impressa não ficou no BOSS e o aparelho pára de emitir.
+    if (!eFalhaDeRede(error) && !/JWT|token|sessão/i.test(error.message)) {
+      if (euActual) await marcarRecusada(euActual, error.message);
+      return { estado: "recusado", mensagem: `${f.full_number}: ${error.message} A factura foi impressa mas não ficou no BOSS. Chame o gerente.` };
+    }
+    throw error;
+  }
+  const r = data as { estado: "feito" | "aviso"; mensagem: string | null; invoice_id: string | null; repetida?: boolean };
+  if (r.invoice_id && !r.repetida && !BASE_DE_TESTES && !emSessaoPin()) {
+    // Com o PIN, o bilhete não serve fora do restaurante: o envio à AGT fica para a tarefa de reenvio do BOSS.
+    supabase().functions.invoke("agt-submit-document", { body: { invoiceId: r.invoice_id } }).catch((e) => console.error("Envio à AGT", e));
+  }
+  void registarPeriodo(f);
+  return { estado: r.estado, mensagem: r.mensagem ? `${f.full_number}: ${r.mensagem}` : null, resultado: r };
+});
+
+/**
+ * Cobra a conta sem internet: emite a Factura-Recibo neste aparelho, põe-na na fila (depois dos artigos desta conta) e
+ * marca a conta como paga (a mesa fica livre neste aparelho). Quem chama imprime o talão a seguir.
+ */
+export async function cobrarLocal(o: {
+  eu: Eu; local: PedidoLocal | null; doBoss: { pedido: Pedido; copiaEm: number | null } | null; consumos: Consumo[];
+  pagamentos: Pagamento[]; cliente: { nif: string; nome: string } | null;
+}): Promise<{ local: PedidoLocal; factura: FacturaSemInternet }> {
+  let l = o.local;
+  if (!l) {
+    const p = o.doBoss!.pedido;
+    l = await abrirLocal({ mesa: p.mesa_id, mesa_nome: p.mesa_nome, existente: p.id, pessoas: p.pessoas });
+  }
+  if (l.paga) throw new Error("Esta conta já foi paga neste aparelho.");
+  if (l.por_enviar.length > 0) throw new Error("Envie primeiro para a cozinha os artigos por enviar.");
+  const id = l.id;
+  const pedido = l.pedido;
+  const nome = nomeLocal(l);
+  const factura = await emitirSemInternet({
+    eu: o.eu, aparelho: aparelhoId(), consumos: o.consumos, pagamentos: o.pagamentos, cliente: o.cliente, ultimaGuardada,
+    guardar: async (f) => {
+      const accao = await enfileirar<ArgsPagar>("pagar", { local: id, pedido, factura: f }, `${nome}: ${f.full_number}, conta paga sem internet`);
+      await mudarLocal(id, (x) => ({ ...x, paga: { accao: accao.id, factura: f } }));
+    },
+  });
+  return { local: pedidoLocal(id)!, factura };
 }
 
 let arrumacao = false;

@@ -96,7 +96,10 @@ export function Sala({ eu }: { eu: Eu }) {
   const [reservas, setReservas] = useState<Reserva[]>([]);
   const [copiaEm, setCopiaEm] = useState<number | null>(null);
   const ligado = useLigacao();
-  const locais = useSyncExternalStore(ouvirLocais, pedidosLocais, () => SEM_LOCAIS);
+  const todosLocais = useSyncExternalStore(ouvirLocais, pedidosLocais, () => SEM_LOCAIS);
+  // As contas pagas neste aparelho sem internet já não ocupam a mesa (a cópia da sala ainda as mostra abertas).
+  const locais = todosLocais.filter((l) => !l.paga);
+  const pagos = new Set(todosLocais.flatMap((l) => (l.paga ? [l.id, ...(l.pedido ? [l.pedido] : [])] : [])));
 
   const carregar = useCallback(async () => {
     try {
@@ -131,7 +134,8 @@ export function Sala({ eu }: { eu: Eu }) {
   /** Sem internet: a mesa (ou a venda ao balcão) abre neste aparelho, e fica só nele até a ligação voltar. */
   async function abrirSemRede(mesa: MesaSala | null) {
     setAAbrir(mesa?.id ?? "balcao");
-    const l = await abrirLocal({ mesa: mesa?.id ?? null, mesa_nome: mesa?.nome ?? null, existente: mesa?.pedido?.id ?? null });
+    const existente = mesa?.pedido && !pagos.has(mesa.pedido.id) ? mesa.pedido.id : null;
+    const l = await abrirLocal({ mesa: mesa?.id ?? null, mesa_nome: mesa?.nome ?? null, existente });
     ir(router, `/mesa?l=${l.id}`);
   }
 
@@ -155,7 +159,8 @@ export function Sala({ eu }: { eu: Eu }) {
     );
   }
 
-  const areas = sala.areas;
+  const areas = pagos.size === 0 ? sala.areas : sala.areas.map((a) => ({ ...a, mesas: a.mesas.map((m) => (m.pedido && pagos.has(m.pedido.id) ? { ...m, pedido: null } : m)) }));
+  const balcaoBoss = sala.balcao.filter((p) => !pagos.has(p.id));
   const actual = areas.find((a) => a.id === area) ?? areas[0];
   const ocupadas = areas.flatMap((a) => a.mesas).filter((m) => m.pedido).length;
   const semMesas = areas.every((a) => a.mesas.length === 0);
@@ -198,11 +203,11 @@ export function Sala({ eu }: { eu: Eu }) {
         </section>
       )}
 
-      {sala.balcao.length > 0 && (
+      {balcaoBoss.length > 0 && (
         <section aria-label="Pedidos de balcão em curso">
           <h2 className="mb-2 text-xs font-bold tracking-wider text-muted uppercase">Balcão em curso</h2>
           <div className="flex flex-wrap gap-2">
-            {sala.balcao.map((p) => (
+            {balcaoBoss.map((p) => (
               <button key={p.id} type="button" onClick={() => ir(router, `/mesa?p=${p.id}`)} className="card flex items-center gap-3 px-4 py-3 text-left hover:border-muted">
                 <span className="font-display font-bold">{nomeDoPedido(p)}</span>
                 <span className="text-sm text-muted">{kz(p.total)} · {ha(p.aberto_em, agora)}</span>
