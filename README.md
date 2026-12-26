@@ -87,6 +87,13 @@ URL=https://<projecto>.supabase.co CHAVE=<chave publicável> SENHA=<senha das co
 node --test base-de-testes/pin_regras.test.mjs
 ```
 
+`provas_caixa.mjs`: a caixa pela API (abrir, saídas, fechar às cegas, histórico, uma caixa por estabelecimento), depois de `provas.mjs`. `provas_caixa_ecra.mjs`: o que cada papel vê do resultado de um fecho, no navegador e com a base simulada (não toca em nenhuma base).
+
+```bash
+npx next build && npx next start -p 3100
+node base-de-testes/provas_caixa_ecra.mjs /tmp/capturas-caixa
+```
+
 `03_repor.sql` limpa o restaurante e as facturas para repetir as provas do princípio.
 
 A réplica não tem os gatilhos reais do BOSS (numeração, hash, stock, AGT). Esses só se confirmam com a migração aplicada num ambiente com o BOSS completo.
