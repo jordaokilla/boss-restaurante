@@ -375,12 +375,17 @@ function Equipa({ eu }: { eu: Eu }) {
 
   // Quem tem a caixa desta casa (papel «Caixa»). Se não carregar, a lista vê-se na mesma, sem o papel de caixa.
   const [naCaixa, setNaCaixa] = useState<Set<string>>(new Set());
+  // A caixa principal: recebe os pedidos «Imprimir na caixa» dos tablets. Sem nenhuma marcada, vão para todas as caixas.
+  const [principal, setPrincipal] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     try {
       const [l, c] = await Promise.all([api.equipa(), api.caixaPessoas().catch(() => null)]);
       setLista(l);
-      if (c) setNaCaixa(new Set(c.filter((x) => x.pode_caixa).map((x) => x.user_id)));
+      if (c) {
+        setNaCaixa(new Set(c.filter((x) => x.pode_caixa).map((x) => x.user_id)));
+        setPrincipal(c.find((x) => x.principal)?.user_id ?? null);
+      }
     } catch (err) {
       setErro(mensagem(err));
     }
@@ -410,6 +415,17 @@ function Equipa({ eu }: { eu: Eu }) {
     }
     setOcupado(false);
     await Promise.all([carregar(), pin.carregar()]);
+  }
+  async function marcarPrincipal(userId: string | null) {
+    setOcupado(true);
+    setErro(null);
+    try {
+      const c = await api.caixaPrincipal(userId);
+      setPrincipal(c.find((x) => x.principal)?.user_id ?? null);
+    } catch (err) {
+      setErro(mensagem(err));
+    }
+    setOcupado(false);
   }
   const papelDe = (p: { user_id: string; papel: string | null }): PapelNaEquipa | "" =>
     p.papel === "empregado" && naCaixa.has(p.user_id) ? "caixa" : ((p.papel ?? "") as PapelNaEquipa | "");
@@ -454,6 +470,18 @@ function Equipa({ eu }: { eu: Eu }) {
               {p.sem_pin && p.papel && p.activo && (
                 <span className="mt-0.5 block text-xs font-medium text-danger">{semPinCurto(p.sem_pin)}</span>
               )}
+              {naCaixa.has(p.user_id) && (
+                <span className="mt-1.5 flex flex-wrap items-center gap-2">
+                  {principal === p.user_id ? (
+                    <>
+                      <span className="pill bg-accent-soft text-accent-text">Caixa principal</span>
+                      <button type="button" className="text-xs font-semibold text-muted underline" disabled={ocupado} onClick={() => marcarPrincipal(null)}>Tirar</button>
+                    </>
+                  ) : (
+                    <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => marcarPrincipal(p.user_id)}>Marcar como caixa principal</button>
+                  )}
+                </span>
+              )}
               {pinDe.has(p.user_id) && (
                 <EstadoPinDaPessoa p={pinDe.get(p.user_id)!} soLeitura={!!pin.dados?.so_leitura} onMudou={pin.carregar} />
               )}
@@ -478,6 +506,10 @@ function Equipa({ eu }: { eu: Eu }) {
           {naCaixa.size === 0
             ? "Enquanto ninguém tiver o papel «Caixa», qualquer empregado de mesa pode abrir e fechar a caixa."
             : "Com alguém no papel «Caixa», os outros empregados de mesa já não abrem nem fecham a caixa: só quem tem a caixa e o gerente."}
+        </p>
+        <p className="mt-2">
+          <span className="font-semibold text-ink">Caixa principal</span>: recebe os pedidos «Imprimir na caixa» feitos nos tablets sem impressora (a conta antes de pagar ou o talão).
+          {principal ? "" : naCaixa.size > 1 ? " Enquanto nenhuma for a principal, os pedidos aparecem em todas as caixas." : ""}
         </p>
       </div>
     </div>
