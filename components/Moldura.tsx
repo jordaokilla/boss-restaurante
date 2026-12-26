@@ -12,6 +12,7 @@ import { podeMudarDeCasa, precisaEscolherCasa, semEstabelecimento } from "@/lib/
 import type { Eu, Papel } from "@/lib/tipos";
 import { BotaoCasa, ListaDeCasas } from "./EscolherCasa";
 import { FaixaSemRede } from "./FaixaSemRede";
+import { FilaDaCaixa } from "./FilaDaCaixa";
 
 export function Carregar({ texto = "A carregar…" }: { texto?: string }) {
   return <div className="flex min-h-[50vh] items-center justify-center text-sm text-muted" role="status">{texto}</div>;
@@ -208,6 +209,8 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
         <Navegacao eu={eu} />
       </header>
       <FaixaSemRede papel={eu.papel} comPin={comPin} />
+      {/* O computador da caixa recebe os pedidos «Imprimir na caixa» dos tablets sem impressora. */}
+      {(eu.papel === "gerente" || (eu.papel === "empregado" && eu.caixa)) && <FilaDaCaixa eu={eu} />}
       {eu.modulo === "suspenso" && (
         <div className="border-b border-line bg-danger-soft print:hidden" role="status">
           <p className="container-x py-2.5 text-sm font-medium text-danger">

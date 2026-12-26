@@ -10,6 +10,7 @@ import type { Categoria, Eu, Linha, Pedido } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { BotaoTalao } from "@/components/BotaoTalao";
+import { BotaoConta, BotaoNaCaixa } from "@/components/ImprimirNaCaixa";
 import { Miniatura } from "@/components/Miniatura";
 import { CHAVES, comCopia, ouvirLocais, pedidoLocal } from "@/lib/semRede";
 import { useLigacao } from "@/lib/sem-rede/react";
@@ -105,7 +106,10 @@ function FacturasDoPedido({ pedido, largura }: { pedido: Pedido; largura: 58 | 8
       {pedido.facturas.map((f) => (
         <li key={f.id} className="flex items-center justify-between gap-3 py-2.5">
           <span className="min-w-0 text-sm"><span className="font-mono">{f.numero}</span> · {kz(f.total)}</span>
-          <div className="shrink-0"><BotaoTalao factura={f.id} largura={largura} className="btn btn-ghost btn-sm" texto="Talão" /></div>
+          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+            <BotaoTalao factura={f.id} largura={largura} className="btn btn-ghost btn-sm" texto="Talão" />
+            <BotaoNaCaixa pedido={pedido.id} factura={f.id} texto="Na caixa" />
+          </div>
         </li>
       ))}
     </ul>
@@ -231,6 +235,13 @@ export function Mesa({ eu }: { eu: Eu }) {
         <span className="pill text-sm">{kz(pedido.total)}</span>
       </div>
 
+      {emCurso && pedido.total > 0 && (
+        <div className="flex flex-wrap items-start gap-2" aria-label="Imprimir a conta antes de pagar">
+          <BotaoConta eu={eu} pedido={pedido.id} />
+          <BotaoNaCaixa pedido={pedido.id} texto="Imprimir a conta na caixa" />
+        </div>
+      )}
+
       {!emCurso && (
         <div className="card p-5">
           <p className="font-display font-bold">
@@ -246,6 +257,7 @@ export function Mesa({ eu }: { eu: Eu }) {
           {pedido.estado === "fechado" && pedido.facturas.length > 1 && <FacturasDoPedido pedido={pedido} largura={largura} />}
           <div className="mt-3 flex flex-wrap items-start gap-2">
             {pedido.estado === "fechado" && pedido.facturas.length === 1 && <div><BotaoTalao factura={pedido.facturas[0].id} largura={largura} className="btn btn-primary btn-sm" /></div>}
+            {pedido.estado === "fechado" && pedido.facturas.length === 1 && <BotaoNaCaixa pedido={pedido.id} factura={pedido.facturas[0].id} texto="Imprimir o talão na caixa" />}
             <Link href="/sala" className="btn btn-ghost btn-sm">Voltar à sala</Link>
           </div>
         </div>

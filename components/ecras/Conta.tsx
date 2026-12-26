@@ -15,6 +15,7 @@ import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { BotaoTalao } from "@/components/BotaoTalao";
 import { ImprimirOuEnviar } from "@/components/ImprimirOuEnviar";
+import { BotaoNaCaixa } from "@/components/ImprimirNaCaixa";
 
 type Cliente = { id: string; nome: string; nif: string };
 
@@ -331,6 +332,9 @@ export function Conta({ eu }: { eu: Eu }) {
               chave={factura.factura_id}
               imprimir={(classe) => <BotaoTalao factura={factura.factura_id} largura={largura} className={classe} />}
             />
+            <div className="mt-2 flex justify-center">
+              <BotaoNaCaixa pedido={id} factura={factura.factura_id} texto="Este aparelho não tem impressora? Imprimir na caixa" className="btn btn-ghost btn-sm" />
+            </div>
           </div>
           {factura.fechado ? (
             <Link href="/sala" className="btn btn-ghost mt-2 w-full">Voltar à sala</Link>

@@ -1,7 +1,7 @@
 "use client";
 import { emSessaoPin, supabase, supabaseConta, supabasePublico } from "./supabase";
 import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
-import type { Caixa, Casa, ContaDeHoje, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
+import type { Caixa, Casa, ContaDeHoje, FilaDaCaixa, PessoaDaCaixa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
 
 export const SEM_LIGACAO = "Sem ligação ao servidor. Verifique a internet e tente de novo.";
 
@@ -148,8 +148,15 @@ export const api = {
   caixaFechar: (contado: number, nota?: string) => rpc<Caixa>("caixa_fechar", { p_contado: contado, p_nota: nota?.trim() || null }),
   caixaFechos: (limite = 30) => rpc<Caixa[]>("caixa_fechos", { p_limite: limite }),
   /** Papel «Caixa»: quem, entre os empregados de mesa desta casa, tem a caixa (só o gerente vê e muda). */
-  caixaPessoas: () => rpc<{ user_id: string; nome: string; pode_caixa: boolean }[]>("caixa_pessoas"),
-  caixaPermissao: (pessoa: string, pode: boolean) => rpc<{ user_id: string; nome: string; pode_caixa: boolean }[]>("caixa_permissao", { p_user: pessoa, p_pode: pode }),
+  caixaPessoas: () => rpc<PessoaDaCaixa[]>("caixa_pessoas"),
+  caixaPermissao: (pessoa: string, pode: boolean) => rpc<PessoaDaCaixa[]>("caixa_permissao", { p_user: pessoa, p_pode: pode }),
+  /** A caixa principal desta casa (uma pessoa com o papel «Caixa»); nulo = nenhuma. */
+  caixaPrincipal: (pessoa: string | null) => rpc<PessoaDaCaixa[]>("caixa_principal_definir", { p_user: pessoa }),
+  /** O tablet manda imprimir na caixa: a conta da mesa (sem factura) ou o talão de uma factura. */
+  caixaImprimir: (pedido: string, factura?: string | null) => rpc<{ para: string[] }>("caixa_imprimir", { p_pedido: pedido, p_factura: factura ?? null }),
+  /** A fila de impressão da caixa (vazia para quem não é a caixa que imprime). */
+  caixaImpressoes: () => rpc<FilaDaCaixa>("caixa_impressoes"),
+  caixaImpressaoTratada: (id: string, impresso: boolean) => rpc<FilaDaCaixa>("caixa_impressao_tratada", { p_id: id, p_impresso: impresso }),
   /** «Só se vende com a caixa aberta» nesta casa (só quem gere a empresa). */
   caixaObrigatoria: (ligado: boolean) => rpc<EstadoCaixa>("caixa_obrigatoria", { p_valor: ligado }),
   /** As contas fechadas no dia de serviço de hoje, nesta casa, por toda a equipa. */

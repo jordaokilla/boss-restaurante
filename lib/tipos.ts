@@ -314,3 +314,21 @@ export interface RespostaSemRede {
   recebido_em: string;
   repetido: boolean;
 }
+
+/** Uma pessoa que pode ter a caixa (empregado de mesa desta casa). `principal`: é a caixa principal, que imprime. */
+export interface PessoaDaCaixa { user_id: string; nome: string; pode_caixa: boolean; principal?: boolean }
+
+/** Um pedido de impressão que um tablet mandou para a caixa. */
+export interface PedidoDeImpressao {
+  id: string;
+  pedido_id: string;
+  factura_id: string | null;
+  tipo: "conta" | "talao";
+  pedido: { tipo: "mesa" | "balcao"; mesa_nome: string | null; numero: number; estado: EstadoPedido };
+  numero: string | null;
+  por: string | null;
+  pedido_em: string;
+}
+
+/** A fila de impressão da caixa. `recebe`: esta pessoa é a caixa que imprime (a principal, ou quem tem a caixa). */
+export interface FilaDaCaixa { recebe: boolean; principal: string | null; fila: PedidoDeImpressao[] }
