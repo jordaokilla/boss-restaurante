@@ -5,7 +5,7 @@ import { imprimirTalao } from "@/lib/imprimirTalao";
 import { mensagem } from "@/lib/api";
 
 /** Imprime o talão de uma Factura-Recibo do restaurante, na largura definida em Gestão. */
-export function BotaoTalao({ factura, largura, className = "btn btn-primary w-full", texto = "Imprimir talão" }: { factura: string; largura: 58 | 80; className?: string; texto?: string }) {
+export function BotaoTalao({ factura, largura, className = "btn btn-primary w-full", texto = "Imprimir talão", onImpresso }: { factura: string; largura: 58 | 80; className?: string; texto?: string; onImpresso?: () => void }) {
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   return (
@@ -19,6 +19,7 @@ export function BotaoTalao({ factura, largura, className = "btn btn-primary w-fu
           setErro(null);
           try {
             await imprimirTalao(factura, largura);
+            onImpresso?.();
           } catch (err) {
             setErro(mensagem(err));
           } finally {

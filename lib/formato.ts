@@ -26,6 +26,15 @@ export const quantidade = (n: number) => new Intl.NumberFormat("pt-AO", { maximu
 
 export const PAPEL = { gerente: "Gerente", empregado: "Empregado de mesa", cozinha: "Cozinha", bar: "Bar" } as const;
 
+/** Os papéis que se escolhem em Gestão › Equipa, pela ordem do serviço. «Caixa» = empregado de mesa com a caixa da casa. */
+export const PAPEL_NA_EQUIPA = { gerente: "Gerente", caixa: "Caixa", empregado: "Empregado de mesa", cozinha: "Cozinha", bar: "Bar" } as const;
+
+/** O nome do papel de quem tem a sessão, como aparece no cabeçalho. */
+export function nomeDoPapel(eu: { papel: keyof typeof PAPEL | null; caixa?: boolean }): string {
+  if (!eu.papel) return "";
+  return eu.papel === "empregado" && eu.caixa ? PAPEL_NA_EQUIPA.caixa : PAPEL[eu.papel];
+}
+
 export const ESTADO_LINHA = {
   por_confirmar: "Por confirmar",
   por_enviar: "Por enviar",

@@ -7,10 +7,10 @@ import { Store } from "lucide-react";
 import { ENDERECO_PUBLICO } from "@/lib/config";
 import { api, mensagem, tabela, desligarRestaurante } from "@/lib/api";
 import { EQUIPA_NO_BOSS, ordemNaEquipa } from "@/lib/casas";
-import { FORMA, kz, PAPEL } from "@/lib/formato";
+import { FORMA, kz, PAPEL_NA_EQUIPA } from "@/lib/formato";
 import { useSessao } from "@/lib/sessao";
 import { useAgora } from "@/lib/aoVivo";
-import type { Estacao, Eu, Forma, Papel } from "@/lib/tipos";
+import type { Estacao, Eu, Forma, PapelNaEquipa } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { Erro, Interruptor } from "@/components/Interruptor";
@@ -373,9 +373,14 @@ function Equipa({ eu }: { eu: Eu }) {
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
+  // Quem tem a caixa desta casa (papel «Caixa»). Se não carregar, a lista vê-se na mesma, sem o papel de caixa.
+  const [naCaixa, setNaCaixa] = useState<Set<string>>(new Set());
+
   const carregar = useCallback(async () => {
     try {
-      setLista(await api.equipa());
+      const [l, c] = await Promise.all([api.equipa(), api.caixaPessoas().catch(() => null)]);
+      setLista(l);
+      if (c) setNaCaixa(new Set(c.filter((x) => x.pode_caixa).map((x) => x.user_id)));
     } catch (err) {
       setErro(mensagem(err));
     }
@@ -385,16 +390,29 @@ function Equipa({ eu }: { eu: Eu }) {
     return () => clearTimeout(t);
   }, [carregar]);
 
-  async function mudar(userId: string, papel: string) {
+  /**
+   * «Caixa» é um empregado de mesa com a permissão de caixa desta casa (restaurante.caixa_permissao). Ao sair de
+   * «Caixa», a permissão tira-se antes de mudar o papel (a base só a mexe enquanto a pessoa é empregado de mesa).
+   */
+  async function mudar(userId: string, papel: PapelNaEquipa | "") {
     setOcupado(true);
     setErro(null);
-    const { error } = papel === ""
-      ? await tabela("equipa").delete().eq("company_id", eu.company_id).eq("user_id", userId)
-      : await tabela("equipa").upsert({ company_id: eu.company_id, user_id: userId, papel, activo: true }, { onConflict: "company_id,user_id" });
+    try {
+      if (naCaixa.has(userId) && papel !== "caixa") await api.caixaPermissao(userId, false);
+      const noBoss = papel === "caixa" ? "empregado" : papel;
+      const { error } = noBoss === ""
+        ? await tabela("equipa").delete().eq("company_id", eu.company_id).eq("user_id", userId)
+        : await tabela("equipa").upsert({ company_id: eu.company_id, user_id: userId, papel: noBoss, activo: true }, { onConflict: "company_id,user_id" });
+      if (error) throw error;
+      if (papel === "caixa") await api.caixaPermissao(userId, true);
+    } catch (err) {
+      setErro(mensagem(err));
+    }
     setOcupado(false);
-    if (error) setErro(mensagem(error));
-    else await Promise.all([carregar(), pin.carregar()]);
+    await Promise.all([carregar(), pin.carregar()]);
   }
+  const papelDe = (p: { user_id: string; papel: string | null }): PapelNaEquipa | "" =>
+    p.papel === "empregado" && naCaixa.has(p.user_id) ? "caixa" : ((p.papel ?? "") as PapelNaEquipa | "");
 
   if (!lista) return erro ? <Erro texto={erro} /> : <Carregar />;
   // Com estabelecimentos, cada pessoa trabalha naquele em que quem gere a empresa a pôs, no BOSS. Aqui só se vê.
@@ -445,20 +463,78 @@ function Equipa({ eu }: { eu: Eu }) {
             ) : (
               <>
                 <label className="sr-only" htmlFor={`papel-${p.user_id}`}>Papel de {p.nome}</label>
-                <select id={`papel-${p.user_id}`} className="field w-auto min-w-44" disabled={ocupado} value={p.papel ?? ""} onChange={(e) => mudar(p.user_id, e.target.value)}>
+                <select id={`papel-${p.user_id}`} className="field w-auto min-w-44" disabled={ocupado} value={papelDe(p)} onChange={(e) => mudar(p.user_id, e.target.value as PapelNaEquipa | "")}>
                   <option value="">Sem acesso</option>
-                  {(Object.keys(PAPEL) as Papel[]).map((k) => <option key={k} value={k}>{PAPEL[k]}</option>)}
+                  {(Object.keys(PAPEL_NA_EQUIPA) as PapelNaEquipa[]).map((k) => <option key={k} value={k}>{PAPEL_NA_EQUIPA[k]}</option>)}
                 </select>
               </>
             )}
           </li>
         ))}
       </ul>
+      <div className="card max-w-xl p-4 text-sm text-muted">
+        <p><span className="font-semibold text-ink">Caixa</span>: a pessoa da caixa principal{casa ? ` de ${casa.nome}` : ""}, no computador com a impressora. Abre e fecha a caixa, vê as vendas de hoje de toda a equipa e imprime o talão de qualquer mesa. Também pode servir mesas.</p>
+        <p className="mt-2">
+          {naCaixa.size === 0
+            ? "Enquanto ninguém tiver o papel «Caixa», qualquer empregado de mesa pode abrir e fechar a caixa."
+            : "Com alguém no papel «Caixa», os outros empregados de mesa já não abrem nem fecham a caixa: só quem tem a caixa e o gerente."}
+        </p>
+      </div>
     </div>
   );
 }
 
 // ------------------------------------------------------------- Definições
+
+/**
+ * «Só se vende com a caixa aberta»: os tablets não fecham contas enquanto a caixa principal não abrir (a base recusa e
+ * diz quem pode abrir). Só quem gere a empresa muda; com o quiosque ligado fica sempre ligado.
+ */
+function CaixaObrigatoria({ eu }: { eu: Eu }) {
+  const [estado, setEstado] = useState<{ obrigatoria: boolean; quem: string[] } | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    api.caixa().then((c) => vivo && setEstado({ obrigatoria: !!c.obrigatoria, quem: c.quem_pode ?? [] })).catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  if (!estado) return null;
+  const titulo = "Só se vende com a caixa aberta";
+  return (
+    <div className="card px-4">
+      <div className="flex items-center justify-between gap-4 py-4">
+        <span>
+          <span className="block text-[15px] font-semibold">{titulo}</span>
+          <span className="mt-0.5 block text-sm text-muted">
+            Antes de a equipa começar a vender nos tablets, alguém da caixa abre a caixa. Com a caixa fechada, nenhum aparelho fecha contas.
+            {estado.quem.length > 0 ? ` Abrem a caixa: ${estado.quem.join(", ")} e quem gere a empresa.` : " Dê o papel «Caixa» a quem trabalha na caixa principal, em Equipa."}
+            {!eu.gere_empresa && " Só quem gere a empresa liga ou desliga."}
+          </span>
+        </span>
+        <Interruptor
+          ligado={estado.obrigatoria}
+          rotulo={titulo}
+          desligado={ocupado || !eu.gere_empresa}
+          onMudar={(v) => {
+            setOcupado(true);
+            setErro(null);
+            api.caixaObrigatoria(v)
+              .then((c) => {
+                setEstado({ obrigatoria: !!c.obrigatoria, quem: c.quem_pode ?? [] });
+                if (!v && c.obrigatoria) setErro("Com o quiosque ligado, só se vende com a caixa aberta.");
+              })
+              .catch((err) => setErro(mensagem(err)))
+              .finally(() => setOcupado(false));
+          }}
+        />
+      </div>
+      {erro && <div className="pb-4"><Erro texto={erro} /></div>}
+    </div>
+  );
+}
 
 function Definicoes({ eu }: { eu: Eu }) {
   const { recarregar } = useSessao();
@@ -501,6 +577,7 @@ function Definicoes({ eu }: { eu: Eu }) {
         {linha("Pedir o código da mesa ao cliente", "O cliente escreve uma vez o código de 4 algarismos que o empregado lhe dá ao abrir a mesa. Assim, uma fotografia do QR não serve fora do restaurante.", r.codigo_visita, "codigo_visita")}
         {linha("Pedidos do cliente vão directos para a cozinha", "Desligado, o empregado confirma cada pedido antes. Ligue só se confiar no uso que os clientes fazem do QR.", r.pedidos_directos, "pedidos_directos")}
       </div>
+      <CaixaObrigatoria eu={eu} />
       <fieldset className="card p-4">
         <legend className="field-label float-left">Largura do talão</legend>
         <div className="clear-both grid grid-cols-2 gap-2 pt-2">

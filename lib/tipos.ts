@@ -19,6 +19,11 @@ export interface Eu {
   /** Porque é que o módulo não se pode ligar agora (plano, subscrição); nulo = pode. */
   bloqueio: string | null;
   papel: Papel | null;
+  /**
+   * Empregado de mesa com permissão de caixa nesta casa (papel «Caixa» em Gestão › Equipa): abre e fecha a caixa e vê
+   * as vendas de hoje. O gerente também. Lido de restaurante.caixa() ao entrar (lib/api.ts, `eu`).
+   */
+  caixa?: boolean;
   restaurante: { nome: string; cliente_pode_pedir: boolean; pedidos_directos: boolean; codigo_visita: boolean; largura_talao: 58 | 80 } | null;
   estacoes: Estacao[];
   /** Estabelecimento (casa) em que a pessoa está a trabalhar; nulo nas empresas sem estabelecimentos. */
@@ -197,7 +202,40 @@ export interface Caixa {
   diferenca?: number;
 }
 
-export interface EstadoCaixa { gere: boolean; aberta: Caixa | null; ultima: Caixa | null }
+export interface EstadoCaixa {
+  gere: boolean;
+  aberta: Caixa | null;
+  ultima: Caixa | null;
+  /** Quem gere a empresa no BOSS (só esse liga e desliga «Só se vende com a caixa aberta»). */
+  gere_empresa?: boolean;
+  /** Esta pessoa tem permissão de caixa nesta casa (gerente, ou papel «Caixa»). */
+  pode_caixa?: boolean;
+  /** Os nomes de quem pode abrir e fechar esta caixa (sem quem gere a empresa). */
+  quem_pode?: string[];
+  /** Só se vende com a caixa aberta (ligado em Gestão, ou sempre que há quiosque). */
+  obrigatoria?: boolean;
+}
+
+/** Uma conta fechada hoje (restaurante.contas_de_hoje): a factura, onde foi e como se pagou. */
+export interface ContaDeHoje {
+  id: string;
+  pedido_id: string;
+  pedido: { tipo: "mesa" | "balcao"; mesa_nome: string | null; numero: number; estado: EstadoPedido };
+  onde: string;
+  numero: string | null;
+  total: number;
+  cliente: string | null;
+  nif: string | null;
+  formas: { forma: Forma; valor: number }[];
+  criado_em: string;
+  impressoes: number;
+  anulada: boolean;
+  agt_estado: string | null;
+  agt_motivo: string | null;
+}
+
+/** O papel como aparece no ecrã: «caixa» é um empregado de mesa com permissão de caixa nesta casa. */
+export type PapelNaEquipa = Papel | "caixa";
 
 /** Uma reserva de mesa. `aviso` diz quando as pessoas não cabem nos lugares da mesa escolhida. */
 export interface Reserva {
