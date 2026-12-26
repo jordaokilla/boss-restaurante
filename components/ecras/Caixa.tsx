@@ -58,6 +58,8 @@ function Abrir({ ultima, onFeito }: { ultima: CaixaT | null; onFeito: (e: Estado
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const v = valor(fundo);
+  // A base só envia a diferença a quem gere. Sem ela não se diz «Certo» nem se mostra a nota do fecho, que a pode revelar.
+  const diferenca = ultima?.diferenca ?? null;
   return (
     <div className="space-y-4">
       <section className="card p-5">
@@ -85,9 +87,9 @@ function Abrir({ ultima, onFeito }: { ultima: CaixaT | null; onFeito: (e: Estado
         <section className="card p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-display text-base font-bold">Último fecho</h2>
-            <Diferenca valor={ultima.diferenca ?? 0} />
+            {diferenca !== null && <Diferenca valor={diferenca} />}
           </div>
-          <p className="mt-1 text-sm text-muted">{quando(ultima.fechada_em)}{ultima.fechada_por ? `, por ${ultima.fechada_por}` : ""}.{ultima.nota ? ` «${ultima.nota}»` : ""}</p>
+          <p className="mt-1 text-sm text-muted">{quando(ultima.fechada_em)}{ultima.fechada_por ? `, por ${ultima.fechada_por}` : ""}.{diferenca !== null && ultima.nota ? ` «${ultima.nota}»` : ""}</p>
         </section>
       )}
     </div>

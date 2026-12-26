@@ -107,7 +107,10 @@ ok(r.d?.esperado === esperado && r.d.contado === esperado - 500 && r.d.diferenca
 ok(r.d?.nota === "Faltou troco" && r.d.numerario === emNumerario && r.d.saidas_total === 3000 && !!r.d.fechada_por, "o fecho guarda a nota, o numerário, as saídas e quem fechou");
 const fecho1 = r.d?.id;
 r = await joao.rpc("caixa");
-ok(r.d?.aberta === null && r.d.ultima?.id === fecho1 && r.d.ultima.diferenca === -500, "depois do fecho, a caixa está fechada e o último fecho aparece");
+ok(r.d?.aberta === null && r.d.ultima?.id === fecho1 && !!r.d.ultima.fechada_por, "depois do fecho, a caixa está fechada e o último fecho aparece");
+ok(r.d?.ultima && !("diferenca" in r.d.ultima) && !("esperado" in r.d.ultima) && !("numerario" in r.d.ultima), "o empregado não recebe o resultado do último fecho", JSON.stringify(r.d?.ultima));
+r = await dono.rpc("caixa");
+ok(r.d?.ultima?.id === fecho1 && r.d.ultima.diferenca === -500, "o gerente recebe o resultado do último fecho (−500 Kz)", JSON.stringify(r.d?.ultima));
 ok(/não está aberta/.test((await joao.rpc("caixa_fechar", { p_contado: 1 })).erro ?? ""), "a mesma caixa não se fecha duas vezes");
 
 // --- o histórico

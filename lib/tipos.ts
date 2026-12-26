@@ -177,8 +177,9 @@ export type EntradaPublica = { ok: true; chave: string | null } | { ok: false; m
 export interface SaidaCaixa { id: string; valor: number; motivo: string; quando: string; por: string | null }
 
 /**
- * Uma caixa (abertura com fundo até ao fecho com a contagem). Numa caixa aberta, `esperado` e `numerario` só vêm
- * para quem gere: quem fecha conta o dinheiro às cegas. Numa caixa fechada vêm sempre, com a `diferenca`.
+ * Uma caixa (abertura com fundo até ao fecho com a contagem). `numerario`, `esperado` e, depois do fecho, `diferenca` só
+ * vêm para quem gere, também no último fecho: quem fecha conta o dinheiro às cegas. A excepção é a resposta de
+ * `caixa_fechar`, que os traz sempre a quem acabou de contar. Sem `diferenca`, o ecrã não diz se a caixa estava certa.
  */
 export interface Caixa {
   id: string;
