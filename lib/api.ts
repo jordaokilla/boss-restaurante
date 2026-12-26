@@ -1,7 +1,7 @@
 "use client";
 import { emSessaoPin, supabase, supabaseConta, supabasePublico } from "./supabase";
 import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
-import type { Caixa, Casa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
+import type { Caixa, Casa, ContaDeHoje, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
 
 export const SEM_LIGACAO = "Sem ligação ao servidor. Verifique a internet e tente de novo.";
 
@@ -67,8 +67,25 @@ export async function escolherCasa(casa: string | null): Promise<void> {
   if (error) throw new Error(mensagem(error));
 }
 
+/**
+ * A ficha de quem tem a sessão. Ao empregado de mesa junta-se `caixa`: se tem a caixa desta casa (papel «Caixa» em
+ * Gestão › Equipa). Se a pergunta falhar, fica sem o papel de caixa (os ecrãs da caixa continuam a perguntar à base).
+ */
+async function euComCaixa(): Promise<Eu | null> {
+  const eu = await rpc<Eu | null>("eu");
+  if (!eu) return eu;
+  if (eu.papel === "gerente") return { ...eu, caixa: true };
+  if (eu.papel !== "empregado" || !eu.activo) return { ...eu, caixa: false };
+  try {
+    const c = await rpc<EstadoCaixa>("caixa");
+    return { ...eu, caixa: !!c.pode_caixa };
+  } catch {
+    return { ...eu, caixa: false };
+  }
+}
+
 export const api = {
-  eu: () => rpc<Eu | null>("eu"),
+  eu: euComCaixa,
   activar: (nome: string) => rpc<Eu>("activar", { p_nome: nome }),
   sala: () => rpc<Sala>("sala"),
   menu: () => rpc<Categoria[]>("menu"),
@@ -130,6 +147,13 @@ export const api = {
   caixaSaida: (valor: number, motivo: string) => rpc<EstadoCaixa>("caixa_saida", { p_valor: valor, p_motivo: motivo }),
   caixaFechar: (contado: number, nota?: string) => rpc<Caixa>("caixa_fechar", { p_contado: contado, p_nota: nota?.trim() || null }),
   caixaFechos: (limite = 30) => rpc<Caixa[]>("caixa_fechos", { p_limite: limite }),
+  /** Papel «Caixa»: quem, entre os empregados de mesa desta casa, tem a caixa (só o gerente vê e muda). */
+  caixaPessoas: () => rpc<{ user_id: string; nome: string; pode_caixa: boolean }[]>("caixa_pessoas"),
+  caixaPermissao: (pessoa: string, pode: boolean) => rpc<{ user_id: string; nome: string; pode_caixa: boolean }[]>("caixa_permissao", { p_user: pessoa, p_pode: pode }),
+  /** «Só se vende com a caixa aberta» nesta casa (só quem gere a empresa). */
+  caixaObrigatoria: (ligado: boolean) => rpc<EstadoCaixa>("caixa_obrigatoria", { p_valor: ligado }),
+  /** As contas fechadas no dia de serviço de hoje, nesta casa, por toda a equipa. */
+  contasDeHoje: () => rpc<{ dia: string; contas: ContaDeHoje[] }>("contas_de_hoje"),
   fechoDoDia: (dia?: string) =>
     rpc<{ dia: string; contas: number; facturas: number; total: number; divididas: number; separadas: number; por_forma: Partial<Record<Forma, number>>; conta_quarto?: { contas: number; total: number }; anulacoes: number }>("fecho_do_dia", { p_dia: dia ?? null }),
   /**

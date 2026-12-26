@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { KeyRound, LayoutGrid, LogOut, Users } from "lucide-react";
 import { BotaoTema } from "@/components/Tema";
 import { BASE_DE_TESTES, PAINEL_DO_BOSS, PLANOS_DO_BOSS } from "@/lib/config";
-import { PAPEL } from "@/lib/formato";
+import { nomeDoPapel, PAPEL } from "@/lib/formato";
 import { useSessao } from "@/lib/sessao";
 import { podeMudarDeCasa, precisaEscolherCasa, semEstabelecimento } from "@/lib/casas";
 import type { Eu, Papel } from "@/lib/tipos";
@@ -35,6 +35,8 @@ export function inicioDe(eu: Eu): string {
     const e = eu.estacoes.find((x) => x.tipo === eu.papel) ?? eu.estacoes[0];
     return e ? `/estacao?id=${e.id}` : "/";
   }
+  // Quem tem a caixa começa por ela: abre-a antes de a equipa começar a vender nos tablets.
+  if (eu.papel === "empregado" && eu.caixa) return "/caixa";
   return "/sala";
 }
 
@@ -49,6 +51,7 @@ function Navegacao({ eu }: { eu: Eu }) {
   }
   if (sala) itens.push({ href: "/reservas", nome: "Reservas", activo: caminho === "/reservas" });
   if (sala) itens.push({ href: "/caixa", nome: "Caixa", activo: caminho === "/caixa" });
+  if (eu.papel === "gerente" || (eu.papel === "empregado" && eu.caixa)) itens.push({ href: "/vendas", nome: "Vendas de hoje", activo: caminho === "/vendas" });
   if (eu.papel === "gerente") itens.push({ href: "/gestao", nome: "Gestão", activo: caminho.startsWith("/gestao") });
   if (itens.length < 2) return null;
   return (
@@ -171,7 +174,7 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
             <Image src="/boss.png" alt="BOSS" width={96} height={96} className="h-8 w-8 rounded-lg" unoptimized />
             <span className="min-w-0">
               <span className="block truncate font-display text-[15px] leading-tight font-bold">{eu.restaurante?.nome ?? "Restaurante"}</span>
-              <span className="block truncate text-xs leading-tight text-muted">{eu.nome} · {PAPEL[eu.papel]}</span>
+              <span className="block truncate text-xs leading-tight text-muted">{eu.nome} · {nomeDoPapel(eu)}</span>
             </span>
           </Link>
           <span className="flex shrink-0 items-center gap-1">

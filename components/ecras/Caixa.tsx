@@ -239,6 +239,11 @@ export function Caixa({ eu }: { eu: Eu }) {
         <h1 className="h-title">Caixa</h1>
         <p className="mt-1 text-sm text-muted">O dinheiro da gaveta{eu.casa ? ` de ${eu.casa.nome}` : ""}: abre-se com o fundo, regista-se o que sai e conta-se no fim. As vendas em Multicaixa e transferência não entram aqui.</p>
       </div>
+      {estado && !estado.gere && !estado.pode_caixa && (estado.quem_pode?.length ?? 0) > 0 && (
+        <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted" role="status">
+          A caixa principal está com {estado.quem_pode!.join(", ")}. É lá que se imprime o talão de uma mesa fechada num aparelho sem impressora.
+        </p>
+      )}
       {fecho ? (
         <Fechada c={fecho} onContinuar={() => { setFecho(null); carregar(); }} />
       ) : !estado ? (
