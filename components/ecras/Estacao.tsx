@@ -8,6 +8,8 @@ import type { Eu, Talao } from "@/lib/tipos";
 import { Carregar, Moldura, inicioDe } from "@/components/Moldura";
 
 const ATRASO_MIN = 15;
+/** Um artigo pronto que espera mais do que isto pelo empregado fica em destaque (antes saía do ecrã ao fim de 30 minutos). */
+const PRONTO_ESPERA_MIN = 30;
 
 /** Um toque curto quando chega um pedido novo (só depois de a pessoa já ter tocado no ecrã). */
 function apitar() {
@@ -49,12 +51,13 @@ function Cartao({ t, agora, podeMexer, ocupado, onAvancar }: { t: Talao; agora: 
     );
   }
   const atrasado = t.estado !== "pronto" && minutos(t.desde, agora) >= ATRASO_MIN;
+  const esquecido = t.estado === "pronto" && minutos(t.pronto_em, agora) >= PRONTO_ESPERA_MIN;
   return (
-    <article className={`rounded-2xl border p-4 ${atrasado ? "border-danger bg-danger-soft" : "border-line bg-surface"}`}>
+    <article className={`rounded-2xl border p-4 ${atrasado || esquecido ? "border-danger bg-danger-soft" : "border-line bg-surface"}`}>
       <div className="flex items-baseline justify-between gap-3">
         <h3 className="font-display text-lg font-bold">{nomeDoPedido(t)}</h3>
-        <span className={`text-sm font-bold ${atrasado ? "text-danger" : "text-muted"}`}>
-          {t.estado === "pronto" ? "pronto" : ha(t.desde, agora)}
+        <span className={`text-sm font-bold ${atrasado || esquecido ? "text-danger" : "text-muted"}`}>
+          {t.estado === "pronto" ? (minutos(t.pronto_em, agora) < 1 ? "pronto agora" : `pronto há ${ha(t.pronto_em, agora)}`) : ha(t.desde, agora)}
         </span>
       </div>
       <ul className="mt-2 space-y-1.5">
@@ -74,7 +77,11 @@ function Cartao({ t, agora, podeMexer, ocupado, onAvancar }: { t: Talao; agora: 
         )}
       </ul>
       {t.estado === "pronto" ? (
-        <p className="mt-3 rounded-lg bg-success-soft px-3 py-2 text-center text-sm font-bold text-success">À espera do empregado</p>
+        esquecido ? (
+          <p className="mt-3 rounded-lg bg-surface px-3 py-2 text-center text-sm font-bold text-danger">À espera do empregado há {ha(t.pronto_em, agora)}. Avise a sala.</p>
+        ) : (
+          <p className="mt-3 rounded-lg bg-success-soft px-3 py-2 text-center text-sm font-bold text-success">À espera do empregado</p>
+        )
       ) : podeMexer ? (
         <button
           type="button"
@@ -137,7 +144,7 @@ export function Estacao({ eu }: { eu: Eu }) {
   const colunas: { estado: Talao["estado"]; titulo: string }[] = [
     { estado: "enviado", titulo: "Novos" },
     { estado: "a_preparar", titulo: "A preparar" },
-    { estado: "pronto", titulo: "Prontos" },
+    { estado: "pronto", titulo: "Prontos por servir" },
   ];
   const emEspera = (fila ?? []).filter((t) => t.estado === "enviado" || t.estado === "a_preparar").length;
   const anulados = (fila ?? []).filter((t) => t.estado === "anulado");
