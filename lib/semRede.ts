@@ -364,7 +364,7 @@ export async function enviarLocal(id: string, eu: Eu): Promise<{ resposta: Respo
     mesa: l.mesa,
     pessoas: l.pessoas,
     linhas: linhas.map((x) => ({ item: x.item, nome: x.nome, quantidade: x.quantidade, nota: x.nota, preco: x.preco })),
-  }, `${nomeLocal(l)}: ${n === 1 ? "1 artigo" : `${n} artigos`} para a cozinha`);
+  }, `${nomeLocal(l)}: ${n === 1 ? "1 artigo enviado" : `${n} artigos enviados`}`);
   await mudarLocal(l.id, (x) => ({ ...x, enviados: x.enviados.map((e) => (e.envio === marca ? { ...e, envio: accao.id } : e)) }));
   let erroImpressao: string | null = null;
   try {
@@ -486,7 +486,7 @@ function ultimaGuardada(serie: string): { numero: number; hash: string } | null 
 /** O que a conta tem por pagar, como o aparelho o sabe: a cópia do pedido do BOSS e os envios feitos aqui depois dela. */
 export async function consumosDaConta(eu: Eu, l: PedidoLocal | null, doBoss: { pedido: Pedido; copiaEm: number | null } | null): Promise<{ consumos: Consumo[]; problema: null } | { consumos: null; problema: string }> {
   const falha = (problema: string) => ({ consumos: null, problema });
-  if (l?.por_enviar.length) return falha("Envie primeiro para a cozinha os artigos por enviar.");
+  if (l?.por_enviar.length) return falha("Envie primeiro os artigos por enviar.");
   const consumos: Consumo[] = [];
   let desde = 0;
   const doMesmo = doBoss && (!l || !l.pedido || l.pedido === doBoss.pedido.id);
@@ -566,7 +566,7 @@ export async function cobrarLocal(o: {
     l = await abrirLocal({ mesa: p.mesa_id, mesa_nome: p.mesa_nome, existente: p.id, pessoas: p.pessoas });
   }
   if (l.paga) throw new Error("Esta conta já foi paga neste aparelho.");
-  if (l.por_enviar.length > 0) throw new Error("Envie primeiro para a cozinha os artigos por enviar.");
+  if (l.por_enviar.length > 0) throw new Error("Envie primeiro os artigos por enviar.");
   const id = l.id;
   const pedido = l.pedido;
   const nome = nomeLocal(l);

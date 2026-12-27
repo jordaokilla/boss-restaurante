@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { ArrowLeft, Minus, Plus, Smartphone } from "lucide-react";
 import { SEM_LIGACAO, api, mensagem } from "@/lib/api";
 import { useAoVivo } from "@/lib/aoVivo";
-import { ESTADO_LINHA, FORMA, hora, kz, nomeDoPedido, quantidade } from "@/lib/formato";
-import type { Categoria, Eu, Linha, Pedido } from "@/lib/tipos";
+import { ESTADO_LINHA, FORMA, hora, kz, nomeDoPedido, notaDoArtigo, quantidade, textoEnviar } from "@/lib/formato";
+import type { Categoria, Estacao, Eu, Linha, Pedido } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { BotaoTalao } from "@/components/BotaoTalao";
@@ -26,7 +26,7 @@ const COR_ESTADO: Record<Linha["estado"], string> = {
   anulado: "text-danger",
 };
 
-function EditarLinha({ linha, gerente, onFeito, onFechar }: { linha: Linha; gerente: boolean; onFeito: () => void; onFechar: () => void }) {
+function EditarLinha({ linha, gerente, estacoes, onFeito, onFechar }: { linha: Linha; gerente: boolean; estacoes: Estacao[]; onFeito: () => void; onFechar: () => void }) {
   const [qtd, setQtd] = useState(linha.quantidade);
   const [nota, setNota] = useState(linha.nota ?? "");
   const [motivo, setMotivo] = useState("");
@@ -58,8 +58,8 @@ function EditarLinha({ linha, gerente, onFeito, onFechar }: { linha: Linha; gere
           </div>
         </div>
         <div>
-          <label className="field-label" htmlFor="l-nota">Nota para a cozinha</label>
-          <input id="l-nota" className="field" placeholder="Sem cebola, bem passado…" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={200} />
+          <label className="field-label" htmlFor="l-nota">{notaDoArtigo(linha.estacao_id, estacoes).rotulo}</label>
+          <input id="l-nota" className="field" placeholder={notaDoArtigo(linha.estacao_id, estacoes).exemplo} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={200} />
         </div>
         {erro && <p className="text-sm font-medium text-danger" role="alert">{erro}</p>}
         <div className="grid grid-cols-2 gap-2">
@@ -414,7 +414,7 @@ export function Mesa({ eu }: { eu: Eu }) {
             {pedido.por_enviar > 0 ? (
               <>
                 <span className="self-center text-sm text-muted">{pedido.por_enviar === 1 ? "1 artigo por enviar" : `${pedido.por_enviar} artigos por enviar`}</span>
-                <button type="button" className="btn btn-primary" disabled={ocupado} onClick={() => correr(() => api.enviar(pedido.id))}>Enviar para a cozinha</button>
+                <button type="button" className="btn btn-primary" disabled={ocupado} onClick={() => correr(() => api.enviar(pedido.id))}>{textoEnviar(linhas.filter((l) => l.estado === "por_enviar").map((l) => l.estacao_id), eu.estacoes)}</button>
               </>
             ) : (
               <>
@@ -429,7 +429,7 @@ export function Mesa({ eu }: { eu: Eu }) {
       )}
 
       <Folha aberta={!!aEditar} titulo={aEditar ? aEditar.nome : ""} onFechar={() => setAEditar(null)}>
-        {aEditar && <EditarLinha key={aEditar.id} linha={aEditar} gerente={eu.papel === "gerente"} onFeito={carregar} onFechar={() => setAEditar(null)} />}
+        {aEditar && <EditarLinha key={aEditar.id} linha={aEditar} gerente={eu.papel === "gerente"} estacoes={eu.estacoes} onFeito={carregar} onFechar={() => setAEditar(null)} />}
       </Folha>
     </div>
   );
