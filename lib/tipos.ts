@@ -108,6 +108,9 @@ export interface AvisoSemRede {
   factura: string | null; total: number | null; mensagem: string; por: string | null;
 }
 
+/** O total que o terminal Multicaixa (TPA) deu no fim do dia, escrito pelo gerente no fecho (opcional). */
+export interface TotalTpa { total: number; por: string | null; em: string }
+
 export interface MesaSala { id: string; nome: string; lugares: number; pedido: PedidoResumo | null }
 export interface Sala { areas: { id: string; nome: string; mesas: MesaSala[] }[]; balcao: PedidoResumo[] }
 

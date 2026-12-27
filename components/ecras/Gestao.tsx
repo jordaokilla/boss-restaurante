@@ -16,7 +16,7 @@ import { Folha } from "@/components/Folha";
 import { Erro, Interruptor } from "@/components/Interruptor";
 import { Aparelhos, EstadoPinDaPessoa, usePinDaEquipa } from "@/components/ecras/GestaoPin";
 import { Miniatura } from "@/components/Miniatura";
-import { Diferenca, quando, ResumoFecho } from "@/components/ecras/Caixa";
+import { Diferenca, quando, ResumoFecho, valor } from "@/components/ecras/Caixa";
 import type { Caixa } from "@/lib/tipos";
 import { semPinCurto } from "@/lib/semPin";
 
@@ -758,6 +758,74 @@ function FechosDeCaixa() {
   );
 }
 
+type DadosFecho = Awaited<ReturnType<typeof api.fechoDoDia>>;
+
+/** Conferir com o terminal: o gerente escreve o total que o TPA deu e vê a diferença para o Multicaixa registado. Opcional. */
+function TotalDoTpa({ dados, aoGuardar }: { dados: DadosFecho; aoGuardar: (d: DadosFecho) => void }) {
+  const tpa = dados.tpa ?? null;
+  const [editar, setEditar] = useState(false);
+  const [texto, setTexto] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const registado = dados.por_forma.multicaixa ?? 0;
+
+  async function guardar(total: number | null) {
+    setOcupado(true);
+    setErro(null);
+    try {
+      aoGuardar(await api.tpaGuardar(dados.dia, total));
+      setEditar(false);
+    } catch (err) {
+      setErro(mensagem(err));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  if (tpa && !editar) {
+    const dif = Math.round((tpa.total - registado) * 100) / 100;
+    return (
+      <div className="card px-4 py-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold">Total do TPA: {kz(tpa.total)}</p>
+            <p className="text-sm text-muted">Multicaixa registado: {kz(registado)}. Escrito{tpa.por ? ` por ${tpa.por}` : ""} às {hora(tpa.em)}.</p>
+          </div>
+          <span className="shrink-0 whitespace-nowrap"><Diferenca valor={dif} /></span>
+        </div>
+        {dif !== 0 && (
+          <p className="mt-2 text-sm">{dif < 0
+            ? "O terminal recebeu menos do que se registou como Multicaixa. Confira as contas marcadas como Multicaixa: alguma pode ter sido paga em numerário."
+            : "O terminal recebeu mais do que se registou como Multicaixa. Pode haver contas pagas no TPA e registadas como numerário."}</p>
+        )}
+        <div className="mt-2 flex gap-2">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setTexto(String(tpa.total)); setEditar(true); }}>Corrigir</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => guardar(null)}>Apagar</button>
+        </div>
+        <Erro texto={erro} />
+      </div>
+    );
+  }
+
+  return (
+    <form className="card space-y-2 px-4 py-3" onSubmit={(e) => {
+      e.preventDefault();
+      const v = valor(texto);
+      if (v === null) return setErro("Escreva o total do TPA em kwanzas.");
+      void guardar(v);
+    }}>
+      <label className="text-[15px] font-semibold" htmlFor="f-tpa">Total do TPA <span className="font-normal text-muted">(opcional)</span></label>
+      <p className="text-sm text-muted">No fim do dia, tire o fecho no terminal Multicaixa e escreva o total. O BOSS mostra a diferença para o que se registou como Multicaixa.</p>
+      <div className="flex gap-2">
+        <input id="f-tpa" className="field" inputMode="decimal" autoComplete="off" placeholder="248 000" value={texto} onChange={(e) => setTexto(e.target.value)} />
+        <button type="submit" className="btn btn-primary shrink-0" disabled={ocupado || !texto.trim()}>Guardar</button>
+        {editar && <button type="button" className="btn btn-ghost shrink-0" onClick={() => setEditar(false)}>Cancelar</button>}
+      </div>
+      <Erro texto={erro} />
+    </form>
+  );
+}
+
 function Fecho() {
   const [dia, setDia] = useState("");
   const [dados, setDados] = useState<Awaited<ReturnType<typeof api.fechoDoDia>> | null>(null);
@@ -797,6 +865,7 @@ function Fecho() {
           </li>
         )}
       </ul>
+      <TotalDoTpa dados={dados} aoGuardar={setDados} />
       <p className="text-sm text-muted">{dados.anulacoes === 0 ? "Sem artigos anulados neste dia." : dados.anulacoes === 1 ? "1 artigo anulado neste dia." : `${dados.anulacoes} artigos anulados neste dia.`}{dados.divididas === 1 ? " 1 conta foi dividida." : dados.divididas > 1 ? ` ${dados.divididas} contas foram divididas.` : ""}{dados.separadas === 1 ? " 1 conta teve facturas separadas." : dados.separadas > 1 ? ` ${dados.separadas} contas tiveram facturas separadas.` : ""} As facturas estão no BOSS, em Facturas.</p>
       <Controlo dados={dados} />
       <FechosDeCaixa />

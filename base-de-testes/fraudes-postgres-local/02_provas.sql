@@ -167,4 +167,15 @@ select pg_temp.ok((select jsonb_array_length(restaurante._fecho('00000000-0000-0
   '17. o fecho mostra a cobrança e o envio com aviso');
 select pg_temp.ok((select restaurante._fecho('00000000-0000-0000-0000-0000000000c1', null, current_date) -> 'sem_rede_avisos' -> 0 ->> 'onde' = 'Mesa 9'), '17. com a mesa');
 
+-- 18. Total do TPA no fecho: opcional, só o gerente, e muda-se ou apaga-se.
+select pg_temp.ok((restaurante._fecho('00000000-0000-0000-0000-0000000000c1', null, current_date) -> 'tpa') = 'null'::jsonb, '18. sem total do TPA, o fecho continua igual');
+select pg_temp.como('empregado');
+select pg_temp.falha($$select restaurante.tpa_guardar(null, 240000)$$, 'Sem permissão');
+select pg_temp.como('gerente');
+select pg_temp.falha($$select restaurante.tpa_guardar(null, -5)$$, 'total do TPA');
+select restaurante.tpa_guardar(null, 240000);
+select pg_temp.ok((restaurante.tpa_guardar(null, 245000.50) -> 'tpa' ->> 'total')::numeric = 245000.50, '18. guardado e corrigido');
+select pg_temp.ok((select count(*) = 1 from restaurante.tpa_totais), '18. um só por dia');
+select pg_temp.ok((restaurante.tpa_guardar(current_date, null) -> 'tpa') = 'null'::jsonb, '18. sem valor apaga');
+
 \echo 'Todas as provas passaram.'

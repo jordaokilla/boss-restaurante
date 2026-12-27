@@ -67,6 +67,7 @@ async function contexto(browser, papel, { escuro = false, largura = 390 } = {}) 
       case "reservas": return json({ dia: fecho.dia, reservas: [] });
       case "pedido": return json(F.pedidos[PEDIDO_3]);
       case "fecho_do_dia": return json(fecho);
+      case "tpa_guardar": return json({ ...fecho, tpa: { total: 236000, por: "Carlos Cozinha", em: new Date().toISOString() } });
       case "caixa_fechos_do_dia": case "caixa_fechos": return json([]);
       default: return json(null);
     }
@@ -95,4 +96,13 @@ await foto("gerente", {}, "/sala", "05-gerente-sala");
 await foto("gerente", { largura: 1280 }, "/gestao?t=fecho", "06-gerente-fecho-computador");
 await foto("gerente", {}, "/gestao?t=fecho", "08-gerente-fecho-sem-internet", async (pg) => { await pg.getByText(/Sem internet, com aviso/).scrollIntoViewIfNeeded(); });
 await foto("gerente", { largura: 1280, escuro: true }, "/gestao?t=fecho", "07-gerente-fecho-computador-escuro");
+await foto("gerente", {}, "/gestao?t=fecho", "09-gerente-fecho-tpa-vazio", async (pg) => { await pg.getByLabel(/Total do TPA/).scrollIntoViewIfNeeded(); });
+await foto("gerente", {}, "/gestao?t=fecho", "10-gerente-fecho-tpa-diferenca", async (pg) => {
+  await pg.getByLabel(/Total do TPA/).fill("236 000"); await pg.getByRole("button", { name: "Guardar" }).click(); await espera(500);
+  await pg.getByText(/Total do TPA:/).scrollIntoViewIfNeeded();
+});
+await foto("gerente", { escuro: true }, "/gestao?t=fecho", "11-gerente-fecho-tpa-escuro", async (pg) => {
+  await pg.getByLabel(/Total do TPA/).fill("236 000"); await pg.getByRole("button", { name: "Guardar" }).click(); await espera(500);
+  await pg.getByText(/Total do TPA:/).scrollIntoViewIfNeeded();
+});
 await browser.close();

@@ -10,7 +10,7 @@ function Erro({ texto }: { texto: string | null }) {
 }
 
 /** Valor escrito pela pessoa («20 000», «1500,50») em número; nulo se não for um valor. */
-function valor(texto: string): number | null {
+export function valor(texto: string): number | null {
   const limpo = texto.replace(/\s/g, "").replace(/\./g, "").replace(",", ".");
   if (!limpo || !/^\d+(\.\d{1,2})?$/.test(limpo)) return null;
   return Number(limpo);

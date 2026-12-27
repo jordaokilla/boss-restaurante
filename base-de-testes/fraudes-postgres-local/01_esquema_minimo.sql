@@ -95,6 +95,7 @@ create table public.notifications (id uuid primary key default gen_random_uuid()
   message text, link text, reference_id uuid, is_read boolean default false, created_at timestamptz default now());
 create table restaurante.envios (id uuid primary key default gen_random_uuid(), company_id uuid, establishment_id uuid, user_id uuid,
   pedido_id uuid, feita_em timestamptz, recebido_em timestamptz default now(), estado text, mensagem text);
+create function restaurante._dia_servico(uuid, uuid, timestamptz) returns date language sql stable as $$ select current_date $$;
 create function public.get_user_company_id(uuid) returns uuid language sql stable as $$ select '00000000-0000-0000-0000-0000000000c1'::uuid $$;
 -- Imita a resposta da produção: com p_total diferente de 1000, «aviso»; com p_numero 99, «repetida».
 create function restaurante.pagar_contingencia(p_aparelho uuid, p_serie uuid, p_numero integer, p_feita_em timestamptz, p_data date,

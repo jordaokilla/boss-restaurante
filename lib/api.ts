@@ -1,7 +1,7 @@
 "use client";
 import { emSessaoPin, supabase, supabaseConta, supabasePublico } from "./supabase";
 import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
-import type { AnulacaoDoDia, AvisoSemRede, AnulacaoPedida, Caixa, RetiradaDoDia, Casa, ContaDeHoje, FilaDaCaixa, PessoaDaCaixa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
+import type { AnulacaoDoDia, AvisoSemRede, TotalTpa, AnulacaoPedida, Caixa, RetiradaDoDia, Casa, ContaDeHoje, FilaDaCaixa, PessoaDaCaixa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
 
 export const SEM_LIGACAO = "Sem ligação ao servidor. Verifique a internet e tente de novo.";
 
@@ -172,7 +172,8 @@ export const api = {
   /** As contas fechadas no dia de serviço de hoje, nesta casa, por toda a equipa. */
   contasDeHoje: () => rpc<{ dia: string; contas: ContaDeHoje[] }>("contas_de_hoje"),
   fechoDoDia: (dia?: string) =>
-    rpc<{ dia: string; contas: number; facturas: number; total: number; divididas: number; separadas: number; por_forma: Partial<Record<Forma, number>>; conta_quarto?: { contas: number; total: number }; anulacoes: number; anulacoes_valor?: number; anulacoes_lista?: AnulacaoDoDia[]; retiradas?: number; retiradas_valor?: number; retiradas_lista?: RetiradaDoDia[]; anulacoes_por_decidir?: number; sem_rede_avisos?: AvisoSemRede[] }>("fecho_do_dia", { p_dia: dia ?? null }),
+    rpc<{ dia: string; contas: number; facturas: number; total: number; divididas: number; separadas: number; por_forma: Partial<Record<Forma, number>>; conta_quarto?: { contas: number; total: number }; anulacoes: number; anulacoes_valor?: number; anulacoes_lista?: AnulacaoDoDia[]; retiradas?: number; retiradas_valor?: number; retiradas_lista?: RetiradaDoDia[]; anulacoes_por_decidir?: number; sem_rede_avisos?: AvisoSemRede[]; tpa?: TotalTpa | null }>("fecho_do_dia", { p_dia: dia ?? null }),
+  tpaGuardar: (dia: string, total: number | null) => rpc<Awaited<ReturnType<typeof api.fechoDoDia>>>("tpa_guardar", { p_dia: dia, p_total: total }),
   /**
    * Conta do quarto (empresa com o BOSS Hotel no mesmo estabelecimento): os quartos com hóspede em casa (só o número e o
    * apelido); fechar a conta pondo-a no quarto (sem factura: factura-a o hotel no check-out); desfazer um engano (gerente).
