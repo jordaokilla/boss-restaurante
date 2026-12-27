@@ -143,7 +143,7 @@ export function MenuCliente() {
       const r = await publico.pedir(codigo, itens.map((i) => ({ item: i.artigo.id, quantidade: i.quantidade, nota: i.nota || undefined })), chave.current);
       setCarrinho({});
       setAVer(false);
-      setAviso(r.confirmacao ? "Pedido enviado. O empregado vai confirmar daqui a pouco." : "Pedido enviado para a cozinha.");
+      setAviso(r.confirmacao ? "Pedido enviado. O empregado vai confirmar daqui a pouco." : "Pedido enviado.");
       await lerEstado();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {

@@ -55,3 +55,26 @@ export function nomeDoPedido(p: { tipo: "mesa" | "balcao"; mesa_nome: string | n
 export function plural(n: number, um: string, varios: string): string {
   return n === 1 ? `1 ${um}` : `${n} ${varios}`;
 }
+
+/**
+ * Para onde vão os artigos de um envio: só cozinha, só bar, ou os dois. Uma linha sem estação (ou com uma estação que
+ * já não existe) conta como cozinha, como no talão impresso sem internet (lib/imprimirPedido.ts).
+ */
+export function destinoDoEnvio(estacoesDasLinhas: (string | null)[], estacoes: { id: string; tipo: "cozinha" | "bar" }[]): "cozinha" | "bar" | "ambos" {
+  const tipos = new Set(estacoesDasLinhas.map((id) => estacoes.find((e) => e.id === id)?.tipo ?? "cozinha"));
+  if (tipos.size > 1) return "ambos";
+  return tipos.has("bar") ? "bar" : "cozinha";
+}
+
+/** O texto do botão de envio: «Enviar à cozinha» só com comida, «Enviar ao bar» só com bebidas, «Enviar pedido» com os dois. */
+export function textoEnviar(estacoesDasLinhas: (string | null)[], estacoes: { id: string; tipo: "cozinha" | "bar" }[]): string {
+  const d = destinoDoEnvio(estacoesDasLinhas, estacoes);
+  return d === "bar" ? "Enviar ao bar" : d === "cozinha" ? "Enviar à cozinha" : "Enviar pedido";
+}
+
+/** Rótulo e exemplo da nota de um artigo, conforme vai para a cozinha ou para o bar. */
+export function notaDoArtigo(estacao: string | null, estacoes: { id: string; tipo: "cozinha" | "bar" }[]): { rotulo: string; exemplo: string } {
+  return destinoDoEnvio([estacao], estacoes) === "bar"
+    ? { rotulo: "Nota para o bar", exemplo: "Sem gelo, com limão…" }
+    : { rotulo: "Nota para a cozinha", exemplo: "Sem cebola, bem passado…" };
+}

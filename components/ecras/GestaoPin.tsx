@@ -293,7 +293,7 @@ function MudarAparelho({ t, onFechar, onMudou }: { t: TerminalDaCasa; onFechar: 
       <div className="flex items-center justify-between gap-4">
         <span>
           <span className="block text-[15px] font-semibold">Sair depois de cada pedido</span>
-          <span className="mt-0.5 block text-sm text-muted">Quando alguém envia um pedido para a cozinha, o aparelho volta à equipa.</span>
+          <span className="mt-0.5 block text-sm text-muted">Quando alguém envia um pedido para a cozinha ou o bar, o aparelho volta à equipa.</span>
         </span>
         <Interruptor ligado={aposPedido} rotulo="Sair depois de cada pedido" onMudar={setAposPedido} desligado={ocupado} />
       </div>

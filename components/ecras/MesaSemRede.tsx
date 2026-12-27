@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, CheckCircle2, CloudOff, Minus, Plus, Printer, Wallet } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
-import { ESTADO_LINHA, FORMA, hora, kz, nomeDoPedido, quantidade } from "@/lib/formato";
+import { ESTADO_LINHA, FORMA, hora, kz, nomeDoPedido, notaDoArtigo, quantidade, textoEnviar } from "@/lib/formato";
 import {
   CHAVES, abrirLocal, adicionarLocal, alterarLocal, cancelarLocal, comCopia, enviarLocal, ir, nomeLocal, ouvirLocais,
   pedidoLocal, porChegar, reimprimir, type LinhaLocal, type PedidoLocal,
@@ -18,7 +18,7 @@ import { CobrarSemRede, imprimirFacturaSemInternet } from "./CobrarSemRede";
 
 const totalDe = (linhas: LinhaLocal[]) => linhas.reduce((s, x) => s + x.preco * x.quantidade, 0);
 
-function EditarLinhaLocal({ linha, onGuardar, onFechar }: { linha: LinhaLocal; onGuardar: (q: number, nota: string | null) => Promise<void>; onFechar: () => void }) {
+function EditarLinhaLocal({ linha, estacoes, onGuardar, onFechar }: { linha: LinhaLocal; estacoes: Eu["estacoes"]; onGuardar: (q: number, nota: string | null) => Promise<void>; onFechar: () => void }) {
   const [qtd, setQtd] = useState(linha.quantidade);
   const [nota, setNota] = useState(linha.nota ?? "");
   const guardar = async (q: number) => {
@@ -36,8 +36,8 @@ function EditarLinhaLocal({ linha, onGuardar, onFechar }: { linha: LinhaLocal; o
         </div>
       </div>
       <div>
-        <label className="field-label" htmlFor="ll-nota">Nota para a cozinha</label>
-        <input id="ll-nota" className="field" placeholder="Sem cebola, bem passado…" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={200} />
+        <label className="field-label" htmlFor="ll-nota">{notaDoArtigo(linha.estacao_id, estacoes).rotulo}</label>
+        <input id="ll-nota" className="field" placeholder={notaDoArtigo(linha.estacao_id, estacoes).exemplo} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={200} />
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="btn btn-danger" onClick={() => guardar(0)}>Tirar do pedido</button>
@@ -49,7 +49,7 @@ function EditarLinhaLocal({ linha, onGuardar, onFechar }: { linha: LinhaLocal; o
 
 /**
  * A mesa (ou a venda ao balcão) sem internet, neste aparelho: o menu e o pedido vêm da cópia guardada, os artigos
- * juntam-se no aparelho e «Enviar para a cozinha» imprime o talão e guarda o envio, que segue para o BOSS quando a
+ * juntam-se no aparelho e «Enviar» (à cozinha, ao bar ou o pedido) imprime o talão e guarda o envio, que segue para o BOSS quando a
  * ligação voltar. «Cobrar» emite a Factura-Recibo neste aparelho (contingência), que segue para o BOSS
  * quando a ligação voltar; a mesa fica livre.
  *
@@ -182,7 +182,7 @@ export function MesaSemRede({ eu, local: localId, pedido: pedidoId }: { eu: Eu; 
       const r = await enviarLocal(local.id, eu);
       // As duas mensagens contam: o talão que não saiu e o que o BOSS respondeu (uma recusa não pode ficar escondida).
       const partes: string[] = [];
-      if (r.erroImpressao) partes.push(`O talão não saiu (${r.erroImpressao}). Toque em «Imprimir outra vez» no envio, ou diga o pedido à cozinha.`);
+      if (r.erroImpressao) partes.push(`O talão não saiu (${r.erroImpressao}). Toque em «Imprimir outra vez» no envio, ou diga o pedido à cozinha ou ao bar.`);
       if (r.resposta?.estado === "recusado") partes.push(r.resposta.mensagem ?? "O BOSS recusou estes artigos. Lance-os à mão.");
       else if (r.resposta?.mensagem) partes.push(r.resposta.mensagem);
       if (partes.length === 0) partes.push(r.resposta ? "Talão impresso e pedido no BOSS." : "Talão impresso. O pedido segue para o BOSS quando a ligação voltar.");
@@ -214,8 +214,8 @@ export function MesaSemRede({ eu, local: localId, pedido: pedidoId }: { eu: Eu; 
 
       <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
         {local?.tipo === "balcao" || (!local && doBoss?.pedido.tipo === "balcao")
-          ? "Ao enviar, o talão sai na impressora para a cozinha. Para cobrar, a factura sai deste aparelho e segue para o BOSS quando a internet voltar."
-          : "Esta mesa fica só neste aparelho até a ligação voltar. Ao enviar, o talão sai na impressora para a cozinha. Para cobrar, a factura sai deste aparelho e segue para o BOSS quando a internet voltar."}
+          ? "Ao enviar, o talão sai na impressora para a cozinha e o bar. Para cobrar, a factura sai deste aparelho e segue para o BOSS quando a internet voltar."
+          : "Esta mesa fica só neste aparelho até a ligação voltar. Ao enviar, o talão sai na impressora para a cozinha e o bar. Para cobrar, a factura sai deste aparelho e segue para o BOSS quando a internet voltar."}
         {doBoss?.copiaEm ? ` O que já estava no BOSS é a cópia das ${hora(new Date(doBoss.copiaEm).toISOString())}.` : ""}
       </p>
 
@@ -353,7 +353,7 @@ export function MesaSemRede({ eu, local: localId, pedido: pedidoId }: { eu: Eu; 
               <span className="self-center text-sm text-muted">{porEnviar.length === 1 ? "1 artigo por enviar" : `${porEnviar.length} artigos por enviar`}</span>
               <button type="button" className="btn btn-primary" disabled={ocupado} onClick={enviar}>
                 <Printer size={18} aria-hidden />
-                {ocupado ? "A imprimir…" : "Enviar para a cozinha"}
+                {ocupado ? "A imprimir…" : textoEnviar(porEnviar.map((x) => x.estacao_id), eu.estacoes)}
               </button>
             </>
           ) : ligado ? (
@@ -388,7 +388,7 @@ export function MesaSemRede({ eu, local: localId, pedido: pedidoId }: { eu: Eu; 
       </Folha>
 
       <Folha aberta={!!aEditar} titulo={aEditar ? aEditar.nome : ""} onFechar={() => setAEditar(null)}>
-        {aEditar && local && <EditarLinhaLocal key={aEditar.id} linha={aEditar} onGuardar={(q, n) => alterarLocal(local.id, aEditar.id, q, n)} onFechar={() => setAEditar(null)} />}
+        {aEditar && local && <EditarLinhaLocal key={aEditar.id} linha={aEditar} estacoes={eu.estacoes} onGuardar={(q, n) => alterarLocal(local.id, aEditar.id, q, n)} onFechar={() => setAEditar(null)} />}
       </Folha>
     </div>
   );
