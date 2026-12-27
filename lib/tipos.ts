@@ -102,6 +102,12 @@ export interface RetiradaDoDia {
   como: "tirado" | "reduzido" | "mesa_cancelada"; depois_da_consulta: boolean; por: string | null; quando: string;
 }
 
+/** O que chegou sem internet com aviso (fecho do dia): uma cobrança que não bateu com a conta ou um envio de pedido. */
+export interface AvisoSemRede {
+  tipo: "cobranca" | "envio" | "envio_recusado"; quando: string; chegou_em: string; pedido: string | null; onde: string | null;
+  factura: string | null; total: number | null; mensagem: string; por: string | null;
+}
+
 export interface MesaSala { id: string; nome: string; lugares: number; pedido: PedidoResumo | null }
 export interface Sala { areas: { id: string; nome: string; mesas: MesaSala[] }[]; balcao: PedidoResumo[] }
 

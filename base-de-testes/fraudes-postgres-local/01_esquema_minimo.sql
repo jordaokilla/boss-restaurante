@@ -88,5 +88,23 @@ begin
 end $$;
 create trigger pedido_linhas_anulada_em before insert or update of estado on restaurante.pedido_linhas for each row execute function restaurante._linha_anulada_em();
 
+
+-- Para a segunda migração (avisos sem internet e aviso ao dono).
+create table public.user_roles (user_id uuid, company_id uuid, role text);
+create table public.notifications (id uuid primary key default gen_random_uuid(), company_id uuid not null, user_id uuid, type text, title text,
+  message text, link text, reference_id uuid, is_read boolean default false, created_at timestamptz default now());
+create table restaurante.envios (id uuid primary key default gen_random_uuid(), company_id uuid, establishment_id uuid, user_id uuid,
+  pedido_id uuid, feita_em timestamptz, recebido_em timestamptz default now(), estado text, mensagem text);
+create function public.get_user_company_id(uuid) returns uuid language sql stable as $$ select '00000000-0000-0000-0000-0000000000c1'::uuid $$;
+-- Imita a resposta da produção: com p_total diferente de 1000, «aviso»; com p_numero 99, «repetida».
+create function restaurante.pagar_contingencia(p_aparelho uuid, p_serie uuid, p_numero integer, p_feita_em timestamptz, p_data date,
+    p_local uuid, p_pedido uuid, p_linhas jsonb, p_pagamentos jsonb, p_total numeric, p_hash text, p_cliente_nif text default null,
+    p_cliente_nome text default null, p_emitida_por uuid default null) returns jsonb language sql as $$
+  select jsonb_build_object('estado', case when p_total <> 1000 then 'aviso' else 'feito' end, 'repetida', p_numero = 99,
+    'mensagem', case when p_total <> 1000 then 'A conta no BOSS dava 1000 Kz e a factura emitida sem internet tem ' || p_total || ' Kz.' end,
+    'numero', 'FR CONT/' || p_numero, 'total', p_total, 'pedido_id', p_pedido, 'invoice_id', null) $$;
+
 insert into public.companies values ('00000000-0000-0000-0000-0000000000c1');
 insert into public.profiles values ('00000000-0000-0000-0000-00000000000e', 'Nsimba Empregado'), ('00000000-0000-0000-0000-00000000000a', 'Gil Gerente');
+insert into public.profiles values ('00000000-0000-0000-0000-00000000000d', 'Jordão Dono');
+insert into public.user_roles values ('00000000-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-0000000000c1', 'owner');

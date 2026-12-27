@@ -125,4 +125,46 @@ select pg_temp.ok((select decidido_em is not null and not aceite from restaurant
 delete from restaurante.pedidos where id = '00000000-0000-0000-0000-000000000103';
 select pg_temp.ok(true, '13. apagar um pedido inteiro não falha');
 
+-- 14. O dono sabe quando o gerente anula depois de enviado (prova 11: o Gil anulou o Bitoque servido).
+select pg_temp.ok((select count(*) = 1 from public.notifications where user_id = '00000000-0000-0000-0000-00000000000d'
+    and type = 'restaurante_anulacao' and reference_id = '00000000-0000-0000-0000-000000000101' and message like 'Gil anulou 1× Bitoque (4 000 Kz)%'), '14. o dono recebe a notificação da anulação do gerente');
+select pg_temp.ok((select count(*) = 0 from public.notifications where user_id <> '00000000-0000-0000-0000-00000000000d'), '14. só o dono a recebe');
+
+-- 15. Cada anulação dá a sua notificação; cancelar uma mesa com vários artigos dá uma só (prova 9).
+insert into restaurante.pedido_linhas (id, company_id, pedido_id, nome, preco_unitario, quantidade, estado, enviado_em) values
+  ('00000000-0000-0000-0000-000000001006', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000101', 'Água', 300, 1, 'enviado', now());
+select pg_temp.como('gerente');
+select restaurante.anular_linha('00000000-0000-0000-0000-000000001006', 'Engano', null);
+select pg_temp.ok((select count(*) = 4 from public.notifications where reference_id = '00000000-0000-0000-0000-000000000101'), '15. Cuca, Coca-Cola tirada, Bitoque e Água: quatro notificações');
+select pg_temp.ok((select count(*) = 1 from public.notifications where reference_id = '00000000-0000-0000-0000-000000000102'
+    and message = 'Gil cancelou a conta depois de impressa.'), '15. a mesa cancelada depois de impressa dá uma só');
+
+-- 16. Quando é o próprio dono a anular, não há notificação; o empregado a anular o que não saiu também não.
+insert into restaurante.pedidos (id, company_id, numero, mesa_nome) values ('00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-0000000000c1', 4, '9');
+insert into restaurante.pedido_linhas (id, company_id, pedido_id, nome, preco_unitario, quantidade, estado, enviado_em) values
+  ('00000000-0000-0000-0000-000000001007', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000104', 'Vinho', 9000, 1, 'enviado', now()),
+  ('00000000-0000-0000-0000-000000001008', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000104', 'Pão', 200, 1, 'por_enviar', null);
+select set_config('teste.papel', 'gerente', false), set_config('teste.uid', '00000000-0000-0000-0000-00000000000d', false);
+select restaurante.anular_linha('00000000-0000-0000-0000-000000001007', 'Rolha estragada', null);
+select pg_temp.como('empregado');
+select restaurante.anular_linha('00000000-0000-0000-0000-000000001008', 'Cliente não quis', null);
+select pg_temp.ok((select count(*) = 0 from public.notifications where reference_id = '00000000-0000-0000-0000-000000000104'), '16. o dono a anular, ou o empregado antes de enviar: sem notificação');
+
+-- 17. Cobrança sem internet que não bate com a conta: o aviso fica para o gerente no fecho.
+select pg_temp.como('empregado');
+select restaurante.pagar_contingencia(gen_random_uuid(), gen_random_uuid(), 7, now(), current_date, null,
+  '00000000-0000-0000-0000-000000000104', '[]', '[]', 1200, 'h');
+select restaurante.pagar_contingencia(gen_random_uuid(), gen_random_uuid(), 8, now(), current_date, null,
+  '00000000-0000-0000-0000-000000000104', '[]', '[]', 1000, 'h');
+select restaurante.pagar_contingencia(gen_random_uuid(), gen_random_uuid(), 99, now(), current_date, null,
+  '00000000-0000-0000-0000-000000000104', '[]', '[]', 1300, 'h');
+select pg_temp.ok((select count(*) = 1 from restaurante.avisos_sem_rede where factura_numero = 'FR CONT/7' and total = 1200
+    and por = '00000000-0000-0000-0000-00000000000e'), '17. o aviso da cobrança fica guardado (sem os certos nem as repetidas)');
+insert into restaurante.envios (company_id, user_id, pedido_id, feita_em, estado, mensagem) values
+  ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000000e', '00000000-0000-0000-0000-000000000104', now(), 'aviso', 'Não entrou: Gin (já não está no menu).'),
+  ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000000e', '00000000-0000-0000-0000-000000000104', now(), 'feito', null);
+select pg_temp.ok((select jsonb_array_length(restaurante._fecho('00000000-0000-0000-0000-0000000000c1', null, current_date) -> 'sem_rede_avisos') = 2),
+  '17. o fecho mostra a cobrança e o envio com aviso');
+select pg_temp.ok((select restaurante._fecho('00000000-0000-0000-0000-0000000000c1', null, current_date) -> 'sem_rede_avisos' -> 0 ->> 'onde' = 'Mesa 9'), '17. com a mesa');
+
 \echo 'Todas as provas passaram.'

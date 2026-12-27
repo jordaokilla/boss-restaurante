@@ -8,4 +8,8 @@ $P -d f -f 01_esquema_minimo.sql
 PGOPTIONS="-c check_function_bodies=off -c client_min_messages=warning" $P -d f -f $A/supabase/migrations/20270670090000_restaurante_cortar_fraudes.sql
 # Segunda vez, agora com os corpos das funções conferidos: a migração pode correr duas vezes.
 PGOPTIONS="-c client_min_messages=warning" $P -d f -f $A/supabase/migrations/20270670090000_restaurante_cortar_fraudes.sql
+for m in 20270670100000_restaurante_conferir_sem_rede_e_avisar_dono.sql; do
+  PGOPTIONS="-c client_min_messages=warning" $P -d f -f $A/supabase/migrations/$m
+  PGOPTIONS="-c client_min_messages=warning" $P -d f -f $A/supabase/migrations/$m
+done
 $P -d f -f 02_provas.sql 2>&1 | grep -E "ok:|FALHOU|ERROR|passaram"

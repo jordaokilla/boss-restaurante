@@ -10,7 +10,7 @@ import { EQUIPA_NO_BOSS, ordemNaEquipa } from "@/lib/casas";
 import { FORMA, hora, kz, PAPEL_NA_EQUIPA, quantidade } from "@/lib/formato";
 import { useSessao } from "@/lib/sessao";
 import { useAgora } from "@/lib/aoVivo";
-import type { EstadoLinha, Estacao, Eu, Forma, PapelNaEquipa, RetiradaDoDia } from "@/lib/tipos";
+import type { AvisoSemRede, EstadoLinha, Estacao, Eu, Forma, PapelNaEquipa, RetiradaDoDia } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { Erro, Interruptor } from "@/components/Interruptor";
@@ -805,14 +805,16 @@ function Fecho() {
 }
 
 const ANTES: Partial<Record<EstadoLinha, string>> = { por_enviar: "antes de enviar", enviado: "depois de enviado", a_preparar: "já em preparação", pronto: "já pronto", servido: "já servido" };
+const TIPO_SEM_REDE: Record<AvisoSemRede["tipo"], string> = { cobranca: "Factura", envio: "Pedido", envio_recusado: "Pedido recusado" };
 const COMO: Record<RetiradaDoDia["como"], string> = { tirado: "Tirado da conta", reduzido: "Quantidade reduzida", mesa_cancelada: "Mesa cancelada" };
 
 /** O que o dono deve conferir no fim do dia: o que se anulou e o que saiu da conta depois de o cliente a ver. */
 function Controlo({ dados }: { dados: Awaited<ReturnType<typeof api.fechoDoDia>> }) {
   const anul = dados.anulacoes_lista ?? [];
   const ret = dados.retiradas_lista ?? [];
+  const semRede = dados.sem_rede_avisos ?? [];
   const porDecidir = dados.anulacoes_por_decidir ?? 0;
-  if (anul.length === 0 && ret.length === 0 && porDecidir === 0) return null;
+  if (anul.length === 0 && ret.length === 0 && semRede.length === 0 && porDecidir === 0) return null;
   return (
     <section className="space-y-3" aria-label="Controlo do dia">
       <h2 className="font-display text-lg font-bold">Para conferir</h2>
@@ -833,6 +835,24 @@ function Controlo({ dados }: { dados: Awaited<ReturnType<typeof api.fechoDoDia>>
                   <span className="block text-muted">{COMO[r.como]}{r.depois_da_consulta ? " depois de a conta ser impressa" : ""} · {r.por ?? "Sem nome"} · {hora(r.quando)}</span>
                 </span>
                 <span className="shrink-0 font-semibold">{kz(r.valor)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {semRede.length > 0 && (
+        <div className="card px-4 py-3">
+          <p className="text-[15px] font-semibold">Sem internet, com aviso · {semRede.length}</p>
+          <p className="text-sm text-muted">Cobranças e pedidos feitos sem internet que não bateram com o BOSS quando a ligação voltou. Confira o valor com quem os fez.</p>
+          <ul className="mt-2 divide-y divide-divider">
+            {semRede.map((a, i) => (
+              <li key={`${a.tipo}-${a.quando}-${i}`} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">{TIPO_SEM_REDE[a.tipo]}{a.factura ? ` ${a.factura}` : ""}{a.onde ? ` · ${a.onde}` : ""}</span>
+                  <span className="block">{a.mensagem}</span>
+                  <span className="block text-muted">{a.por ?? "Sem nome"} · {hora(a.quando)}</span>
+                </span>
+                {a.total != null && <span className="shrink-0 font-semibold">{kz(a.total)}</span>}
               </li>
             ))}
           </ul>

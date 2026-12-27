@@ -38,6 +38,10 @@ function dados(papel) {
       { id: "r1", pedido: "x", onde: "Mesa 8", artigo: "Whisky", quantidade: 2, valor: 5000, como: "mesa_cancelada", depois_da_consulta: true, por: "Ana Sala", quando: ha(55) },
       { id: "r2", pedido: "x", onde: "Mesa 2", artigo: "Cuca", quantidade: 2, valor: 2400, como: "tirado", depois_da_consulta: true, por: "Marta Gerente", quando: ha(25) },
     ],
+    sem_rede_avisos: [
+      { tipo: "cobranca", quando: ha(130), chegou_em: ha(95), pedido: "x", onde: "Mesa 5", factura: "FR CONT/12", total: 18400, mensagem: "A conta no BOSS dava 21 600 Kz e a factura emitida sem internet tem 18 400 Kz (preços mudados ou artigos que não chegaram).", por: "João Manuel" },
+      { tipo: "envio", quando: ha(135), chegou_em: ha(95), pedido: "x", onde: "Mesa 5", factura: null, total: null, mensagem: "Não entrou: Gin tónico (já não está no menu). Se foi servido, lance-o à mão.", por: "João Manuel" },
+    ],
   };
   return { F, fecho };
 }
@@ -89,5 +93,6 @@ await foto("gerente", { escuro: true }, `/mesa?p=${PEDIDO_3}`, "03-gerente-mesa-
 await foto("gerente", {}, `/mesa?p=${PEDIDO_3}`, "04-gerente-linha-pedida", async (pg) => { await pg.getByRole("button", { name: /Cuca.*Enviado|2 × Cuca/ }).last().click(); });
 await foto("gerente", {}, "/sala", "05-gerente-sala");
 await foto("gerente", { largura: 1280 }, "/gestao?t=fecho", "06-gerente-fecho-computador");
+await foto("gerente", {}, "/gestao?t=fecho", "08-gerente-fecho-sem-internet", async (pg) => { await pg.getByText(/Sem internet, com aviso/).scrollIntoViewIfNeeded(); });
 await foto("gerente", { largura: 1280, escuro: true }, "/gestao?t=fecho", "07-gerente-fecho-computador-escuro");
 await browser.close();
