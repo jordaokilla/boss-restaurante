@@ -6,7 +6,7 @@ import { ArrowLeft, Minus, Plus, Smartphone } from "lucide-react";
 import { SEM_LIGACAO, api, mensagem } from "@/lib/api";
 import { useAoVivo } from "@/lib/aoVivo";
 import { ESTADO_LINHA, FORMA, hora, kz, nomeDoPedido, notaDoArtigo, quantidade, textoEnviar } from "@/lib/formato";
-import type { Categoria, Estacao, Eu, Linha, Pedido } from "@/lib/tipos";
+import type { AnulacaoPedida, Categoria, Estacao, Eu, Linha, Pedido } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { BotaoTalao } from "@/components/BotaoTalao";
@@ -26,7 +26,8 @@ const COR_ESTADO: Record<Linha["estado"], string> = {
   anulado: "text-danger",
 };
 
-function EditarLinha({ linha, gerente, estacoes, onFeito, onFechar }: { linha: Linha; gerente: boolean; estacoes: Estacao[]; onFeito: () => void; onFechar: () => void }) {
+function EditarLinha({ linha, gerente, estacoes, pedida, onFeito, onFechar }: { linha: Linha; gerente: boolean; estacoes: Estacao[]; pedida: AnulacaoPedida | null; onFeito: () => void; onFechar: () => void }) {
+  // Por enviar: a quantidade do artigo. Já enviado: quantas unidades anular (todas, por omissão).
   const [qtd, setQtd] = useState(linha.quantidade);
   const [nota, setNota] = useState(linha.nota ?? "");
   const [motivo, setMotivo] = useState("");
@@ -70,32 +71,103 @@ function EditarLinha({ linha, gerente, estacoes, onFeito, onFechar }: { linha: L
     );
   }
 
-  // O empregado anula o que a estação ainda não começou; o que já começou (ou está pronto, ou foi servido), só o gerente.
-  const podeAnular = gerente || linha.estado === "enviado";
+  // Depois de enviado, só o gerente anula. O empregado pede-lhe a anulação, com o motivo; até o gerente aprovar, o artigo
+  // continua na conta (é assim que se fecha a porta a «servir, anular e cobrar na mesma»).
+  const anulavel = linha.estado !== "por_confirmar" && linha.facturada === 0;
+  const maximo = linha.quantidade;
   const porEntregar = (linha.estado === "enviado" || linha.estado === "a_preparar" || linha.estado === "pronto") && linha.facturada < linha.quantidade;
   return (
     <div className="space-y-4">
       <p className="text-[15px] text-muted">
         {quantidade(linha.quantidade)} × {linha.nome} {linha.estado === "por_confirmar" ? "foi pedido pelo cliente" : linha.estado === "servido" ? "já foi servido" : linha.estado === "pronto" ? "está pronto" : linha.estado === "a_preparar" ? "está a ser preparado" : "já foi enviado"}.
-        {!podeAnular && linha.estado !== "por_confirmar" && " A estação já o começou: só o gerente o pode anular."}
+        {anulavel && !gerente && !pedida && " Para o anular, peça ao gerente: o artigo fica na conta até ele aprovar."}
       </p>
       {porEntregar && (
         <button type="button" className="btn btn-strong w-full" disabled={ocupado} onClick={() => correr(() => api.avancar([linha.id], "servido"))}>
           Já foi à mesa: marcar como servido
         </button>
       )}
-      {podeAnular && linha.estado !== "por_confirmar" && linha.facturada === 0 && (
+      {pedida && (
+        <div className="rounded-xl border border-line bg-accent-soft px-4 py-3 text-sm" role="status">
+          <p className="font-semibold text-accent-text">Anulação pedida{pedida.por ? ` por ${pedida.por}` : ""} às {hora(pedida.em)}</p>
+          <p className="mt-0.5 text-ink">{quantidade(pedida.quantidade)} × {pedida.nome} · {pedida.motivo}</p>
+          {gerente ? (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => correr(() => decidir(pedida.id, false))}>Recusar</button>
+              <button type="button" className="btn btn-danger btn-sm" disabled={ocupado} onClick={() => correr(() => decidir(pedida.id, true))}>Aprovar e anular</button>
+            </div>
+          ) : (
+            <p className="mt-1 text-muted">À espera do gerente.</p>
+          )}
+        </div>
+      )}
+      {anulavel && !pedida && (
         <>
+          {maximo > 1 && (
+            <div>
+              <span className="field-label" id="a-rotulo">Quantas unidades anular</span>
+              <div className="inline-flex items-center rounded-xl border border-line" role="group" aria-labelledby="a-rotulo">
+                <button type="button" className="flex h-12 w-12 items-center justify-center disabled:opacity-30" onClick={() => setQtd((q) => Math.max(1, q - 1))} disabled={qtd <= 1} aria-label="Menos uma"><Minus size={18} /></button>
+                <output className="w-12 text-center font-display text-lg font-bold">{quantidade(qtd)}</output>
+                <button type="button" className="flex h-12 w-12 items-center justify-center disabled:opacity-30" onClick={() => setQtd((q) => Math.min(maximo, q + 1))} disabled={qtd >= maximo} aria-label="Mais uma"><Plus size={18} /></button>
+              </div>
+            </div>
+          )}
           <div>
             <label className="field-label" htmlFor="l-motivo">Motivo da anulação</label>
             <input id="l-motivo" className="field" placeholder="Cliente desistiu, erro no pedido…" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={200} />
-            <p className="hint">Fica registado com o seu nome.{linha.estado !== "enviado" ? " A estação recebe o aviso de que foi anulado." : ""}</p>
+            <p className="hint">{gerente ? "Fica registado com o seu nome." : "O pedido segue para o gerente com o seu nome."}{gerente && linha.estado !== "enviado" ? " A estação recebe o aviso de que foi anulado." : ""}</p>
           </div>
           {erro && <p className="text-sm font-medium text-danger" role="alert">{erro}</p>}
-          <button type="button" className="btn btn-danger w-full" disabled={ocupado || motivo.trim().length < 3} onClick={() => correr(() => api.anularLinha(linha.id, motivo))}>Anular este artigo</button>
+          <button
+            type="button"
+            className="btn btn-danger w-full"
+            disabled={ocupado || motivo.trim().length < 3}
+            onClick={() => correr(() => (gerente ? api.anularLinha(linha.id, motivo, qtd) : api.anulacaoPedir(linha.id, motivo, qtd)))}
+          >
+            {gerente ? (qtd < maximo ? `Anular ${quantidade(qtd)} de ${quantidade(maximo)}` : "Anular este artigo") : "Pedir ao gerente para anular"}
+          </button>
         </>
       )}
+      {pedida && erro && <p className="text-sm font-medium text-danger" role="alert">{erro}</p>}
     </div>
+  );
+}
+
+/** Aprova ou recusa um pedido de anulação; quando a conta já foi paga entretanto, diz o que fazer. */
+async function decidir(id: string, aceitar: boolean): Promise<void> {
+  const r = await api.anulacaoDecidir(id, aceitar);
+  if (r.mensagem) throw new Error(r.mensagem);
+}
+
+/** Os pedidos de anulação desta conta: o gerente decide aqui; o empregado vê que estão à espera. */
+function AnulacoesPorDecidir({ pedidas, gerente, ocupado, correr }: { pedidas: AnulacaoPedida[]; gerente: boolean; ocupado: boolean; correr: (fn: () => Promise<unknown>) => void }) {
+  if (pedidas.length === 0) return null;
+  return (
+    <section className="rounded-2xl border border-line bg-accent-soft p-4" aria-label="Anulações por aprovar">
+      <p className="font-display text-[15px] font-bold text-accent-text">
+        {gerente ? (pedidas.length === 1 ? "1 anulação por aprovar" : `${pedidas.length} anulações por aprovar`) : (pedidas.length === 1 ? "1 anulação à espera do gerente" : `${pedidas.length} anulações à espera do gerente`)}
+      </p>
+      <ul className="mt-2 divide-y divide-divider">
+        {pedidas.map((a) => (
+          <li key={a.id} className="py-2.5 text-sm">
+            <div className="flex items-start justify-between gap-3">
+              <span className="min-w-0">
+                <span className="block font-medium">{quantidade(a.quantidade)} × {a.nome}</span>
+                <span className="block text-muted">{a.motivo}{a.por ? ` · ${a.por}` : ""} · {hora(a.em)}</span>
+              </span>
+              <span className="shrink-0 text-muted">{kz(a.valor)}</span>
+            </div>
+            {gerente && (
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => correr(() => decidir(a.id, false))}>Recusar</button>
+                <button type="button" className="btn btn-danger btn-sm" disabled={ocupado} onClick={() => correr(() => decidir(a.id, true))}>Aprovar e anular</button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -169,6 +241,7 @@ export function Mesa({ eu }: { eu: Eu }) {
   const porEntregar = linhas.filter((l) => (l.estado === "enviado" || l.estado === "a_preparar" || l.estado === "pronto") && l.facturada < l.quantidade);
   const naoProntas = porEntregar.filter((l) => l.estado !== "pronto");
   const anuladas = linhas.filter((l) => l.estado === "anulado" && l.origem === "equipa");
+  const pedidas = pedido?.anulacoes ?? [];
 
   if (!id) return <p className="text-muted">Pedido em falta.</p>;
   if (!pedido && erro) {
@@ -280,6 +353,8 @@ export function Mesa({ eu }: { eu: Eu }) {
         </div>
       )}
 
+      {emCurso && <AnulacoesPorDecidir pedidas={pedidas} gerente={eu.papel === "gerente"} ocupado={ocupado} correr={correr} />}
+
       {emCurso && doCliente.length > 0 && (
         <section className="rounded-2xl bg-strong p-4 text-on-strong" aria-label="Pedido do cliente por confirmar">
           <p className="flex items-center gap-2 font-display text-[15px] font-bold"><Smartphone size={17} aria-hidden />Pedido do cliente por confirmar</p>
@@ -354,6 +429,7 @@ export function Mesa({ eu }: { eu: Eu }) {
                       <span className="block text-[15px] font-medium">{quantidade(l.quantidade)} × {l.nome}</span>
                       {l.nota && <span className="block text-xs text-muted">{l.nota}</span>}
                       {l.origem === "cliente" && <span className="block text-xs text-muted">Pedido pelo cliente</span>}
+                      {emCurso && pedidas.some((a) => a.linha === l.id) && <span className="block text-xs font-semibold text-accent-text">Anulação pedida, à espera do gerente</span>}
                       {emCurso && l.facturada > 0 && <span className="block text-xs font-semibold text-success">{l.facturada >= l.quantidade ? "Já pago" : `${quantidade(l.facturada)} de ${quantidade(l.quantidade)} já pagos`}</span>}
                     </span>
                     <span className="shrink-0 text-right">
@@ -374,7 +450,7 @@ export function Mesa({ eu }: { eu: Eu }) {
             <div className="rounded-2xl border border-line bg-surface p-4" role="status">
               <p className="text-[15px] font-semibold">{faltaEntregar === 1 ? "Falta entregar 1 artigo" : `Faltam entregar ${faltaEntregar} artigos`}</p>
               <p className="mt-1 text-sm text-muted">
-                A conta inteira só fecha depois de tudo servido; nas facturas separadas, quem já foi servido pode pagar já. Se o cliente já não quer algum artigo, toque nele e anule-o.
+                A conta inteira só fecha depois de tudo servido; nas facturas separadas, quem já foi servido pode pagar já. Se o cliente já não quer algum artigo, toque nele {eu.papel === "gerente" ? "e anule-o" : "e peça ao gerente para o anular"}.
               </p>
               {naoProntas.length > 0 && (
                 <button
@@ -429,7 +505,7 @@ export function Mesa({ eu }: { eu: Eu }) {
       )}
 
       <Folha aberta={!!aEditar} titulo={aEditar ? aEditar.nome : ""} onFechar={() => setAEditar(null)}>
-        {aEditar && <EditarLinha key={aEditar.id} linha={aEditar} gerente={eu.papel === "gerente"} estacoes={eu.estacoes} onFeito={carregar} onFechar={() => setAEditar(null)} />}
+        {aEditar && <EditarLinha key={aEditar.id} linha={aEditar} gerente={eu.papel === "gerente"} estacoes={eu.estacoes} pedida={pedidas.find((a) => a.linha === aEditar.id) ?? null} onFeito={carregar} onFechar={() => setAEditar(null)} />}
       </Folha>
     </div>
   );

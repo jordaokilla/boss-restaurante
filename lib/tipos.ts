@@ -69,6 +69,37 @@ export interface PedidoResumo {
   telemoveis?: number;
   /** A visita recebeu demasiados códigos errados: só se entra depois de o empregado mudar o código. */
   codigo_fechado?: boolean;
+  /** Pedidos de anulação à espera do gerente. */
+  anulacoes_pedidas?: number;
+  /** Quando a conta foi impressa pela última vez antes de pagar (consulta de mesa). */
+  consulta_impressa_em?: string | null;
+}
+
+/** Um empregado pediu ao gerente para anular um artigo já enviado. */
+export interface AnulacaoPedida {
+  id: string;
+  pedido: string;
+  linha: string;
+  nome: string;
+  quantidade: number;
+  motivo: string;
+  em: string;
+  onde: string;
+  valor: number;
+  estado: EstadoLinha;
+  por: string | null;
+}
+
+/** Um artigo anulado no dia (fecho do dia). */
+export interface AnulacaoDoDia {
+  id: string; pedido: string; onde: string; artigo: string; quantidade: number; valor: number; motivo: string | null;
+  por: string | null; aprovado_por?: string | null; antes?: EstadoLinha | null; quando: string;
+}
+
+/** Um artigo tirado da conta antes de enviar depois de a conta ser impressa, ou de uma mesa cancelada (fecho do dia). */
+export interface RetiradaDoDia {
+  id: string; pedido: string; onde: string; artigo: string; quantidade: number; valor: number;
+  como: "tirado" | "reduzido" | "mesa_cancelada"; depois_da_consulta: boolean; por: string | null; quando: string;
 }
 
 export interface MesaSala { id: string; nome: string; lugares: number; pedido: PedidoResumo | null }
@@ -97,6 +128,8 @@ export interface Pedido extends PedidoResumo {
   facturas: FacturaDoPedido[];
   pagamentos: Pagamento[];
   fechado_em: string | null;
+  /** Pedidos de anulação desta conta à espera do gerente. */
+  anulacoes?: AnulacaoPedida[];
 }
 
 export interface Artigo {

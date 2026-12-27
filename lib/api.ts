@@ -1,7 +1,7 @@
 "use client";
 import { emSessaoPin, supabase, supabaseConta, supabasePublico } from "./supabase";
 import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
-import type { Caixa, Casa, ContaDeHoje, FilaDaCaixa, PessoaDaCaixa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
+import type { AnulacaoDoDia, AnulacaoPedida, Caixa, RetiradaDoDia, Casa, ContaDeHoje, FilaDaCaixa, PessoaDaCaixa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
 
 export const SEM_LIGACAO = "Sem ligação ao servidor. Verifique a internet e tente de novo.";
 
@@ -102,7 +102,17 @@ export const api = {
     return n;
   },
   responderCliente: (pedido: string, aceitar: boolean) => rpc<number>("responder_cliente", { p_pedido: pedido, p_aceitar: aceitar }),
-  anularLinha: (linha: string, motivo: string) => rpc<void>("anular_linha", { p_linha: linha, p_motivo: motivo }),
+  anularLinha: (linha: string, motivo: string, quantidade?: number | null) =>
+    rpc<void>("anular_linha", { p_linha: linha, p_motivo: motivo, p_quantidade: quantidade ?? null }),
+  /** O empregado pede ao gerente para anular um artigo já enviado. Para o gerente, anula logo (`anulado`). */
+  anulacaoPedir: (linha: string, motivo: string, quantidade?: number | null) =>
+    rpc<{ anulado: boolean; pedido?: string }>("anulacao_pedir", { p_linha: linha, p_motivo: motivo, p_quantidade: quantidade ?? null }),
+  /** O gerente aprova ou recusa. `mensagem` quando já não havia nada a anular (conta paga entretanto). */
+  anulacaoDecidir: (id: string, aceitar: boolean, nota?: string | null) =>
+    rpc<{ aceite: boolean; sem_efeito?: boolean; mensagem?: string }>("anulacao_decidir", { p_id: id, p_aceitar: aceitar, p_nota: nota ?? null }),
+  anulacoesPendentes: () => rpc<AnulacaoPedida[]>("anulacoes_pendentes"),
+  /** Regista que a conta foi impressa antes de pagar, com o total que o cliente viu. */
+  consultaRegistar: (pedido: string) => rpc<void>("consulta_registar", { p_pedido: pedido }),
   // Com as anulações dos últimos minutos, para a estação parar o que já não é para fazer.
   fila: (estacao: string) => rpc<Talao[]>("fila", { p_estacao: estacao, p_com_anuladas: true }),
   avancar: (linhas: string[], estado: "a_preparar" | "pronto" | "servido") => rpc<number>("avancar", { p_linhas: linhas, p_estado: estado }),
@@ -162,7 +172,7 @@ export const api = {
   /** As contas fechadas no dia de serviço de hoje, nesta casa, por toda a equipa. */
   contasDeHoje: () => rpc<{ dia: string; contas: ContaDeHoje[] }>("contas_de_hoje"),
   fechoDoDia: (dia?: string) =>
-    rpc<{ dia: string; contas: number; facturas: number; total: number; divididas: number; separadas: number; por_forma: Partial<Record<Forma, number>>; conta_quarto?: { contas: number; total: number }; anulacoes: number }>("fecho_do_dia", { p_dia: dia ?? null }),
+    rpc<{ dia: string; contas: number; facturas: number; total: number; divididas: number; separadas: number; por_forma: Partial<Record<Forma, number>>; conta_quarto?: { contas: number; total: number }; anulacoes: number; anulacoes_valor?: number; anulacoes_lista?: AnulacaoDoDia[]; retiradas?: number; retiradas_valor?: number; retiradas_lista?: RetiradaDoDia[]; anulacoes_por_decidir?: number }>("fecho_do_dia", { p_dia: dia ?? null }),
   /**
    * Conta do quarto (empresa com o BOSS Hotel no mesmo estabelecimento): os quartos com hóspede em casa (só o número e o
    * apelido); fechar a conta pondo-a no quarto (sem factura: factura-a o hotel no check-out); desfazer um engano (gerente).

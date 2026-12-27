@@ -7,10 +7,10 @@ import { Store } from "lucide-react";
 import { ENDERECO_PUBLICO } from "@/lib/config";
 import { api, mensagem, tabela, desligarRestaurante } from "@/lib/api";
 import { EQUIPA_NO_BOSS, ordemNaEquipa } from "@/lib/casas";
-import { FORMA, kz, PAPEL_NA_EQUIPA } from "@/lib/formato";
+import { FORMA, hora, kz, PAPEL_NA_EQUIPA, quantidade } from "@/lib/formato";
 import { useSessao } from "@/lib/sessao";
 import { useAgora } from "@/lib/aoVivo";
-import type { Estacao, Eu, Forma, PapelNaEquipa } from "@/lib/tipos";
+import type { EstadoLinha, Estacao, Eu, Forma, PapelNaEquipa, RetiradaDoDia } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { Erro, Interruptor } from "@/components/Interruptor";
@@ -798,8 +798,65 @@ function Fecho() {
         )}
       </ul>
       <p className="text-sm text-muted">{dados.anulacoes === 0 ? "Sem artigos anulados neste dia." : dados.anulacoes === 1 ? "1 artigo anulado neste dia." : `${dados.anulacoes} artigos anulados neste dia.`}{dados.divididas === 1 ? " 1 conta foi dividida." : dados.divididas > 1 ? ` ${dados.divididas} contas foram divididas.` : ""}{dados.separadas === 1 ? " 1 conta teve facturas separadas." : dados.separadas > 1 ? ` ${dados.separadas} contas tiveram facturas separadas.` : ""} As facturas estão no BOSS, em Facturas.</p>
+      <Controlo dados={dados} />
       <FechosDeCaixa />
     </div>
+  );
+}
+
+const ANTES: Partial<Record<EstadoLinha, string>> = { por_enviar: "antes de enviar", enviado: "depois de enviado", a_preparar: "já em preparação", pronto: "já pronto", servido: "já servido" };
+const COMO: Record<RetiradaDoDia["como"], string> = { tirado: "Tirado da conta", reduzido: "Quantidade reduzida", mesa_cancelada: "Mesa cancelada" };
+
+/** O que o dono deve conferir no fim do dia: o que se anulou e o que saiu da conta depois de o cliente a ver. */
+function Controlo({ dados }: { dados: Awaited<ReturnType<typeof api.fechoDoDia>> }) {
+  const anul = dados.anulacoes_lista ?? [];
+  const ret = dados.retiradas_lista ?? [];
+  const porDecidir = dados.anulacoes_por_decidir ?? 0;
+  if (anul.length === 0 && ret.length === 0 && porDecidir === 0) return null;
+  return (
+    <section className="space-y-3" aria-label="Controlo do dia">
+      <h2 className="font-display text-lg font-bold">Para conferir</h2>
+      {porDecidir > 0 && (
+        <p className="rounded-xl bg-accent-soft px-4 py-3 text-sm font-medium text-accent-text" role="status">
+          {porDecidir === 1 ? "Há 1 pedido de anulação à espera de decisão." : `Há ${porDecidir} pedidos de anulação à espera de decisão.`} Abra a mesa na sala para aprovar ou recusar.
+        </p>
+      )}
+      {ret.length > 0 && (
+        <div className="card px-4 py-3">
+          <p className="text-[15px] font-semibold">Saiu da conta depois de impressa · {kz(dados.retiradas_valor ?? 0)}</p>
+          <p className="text-sm text-muted">Artigos que o cliente já tinha visto no papel e mesas canceladas com artigos. Confirme que não foram servidos.</p>
+          <ul className="mt-2 divide-y divide-divider">
+            {ret.map((r) => (
+              <li key={r.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">{quantidade(r.quantidade)} × {r.artigo} · {r.onde}</span>
+                  <span className="block text-muted">{COMO[r.como]}{r.depois_da_consulta ? " depois de a conta ser impressa" : ""} · {r.por ?? "Sem nome"} · {hora(r.quando)}</span>
+                </span>
+                <span className="shrink-0 font-semibold">{kz(r.valor)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {anul.length > 0 && (
+        <div className="card px-4 py-3">
+          <p className="text-[15px] font-semibold">Anulados · {kz(dados.anulacoes_valor ?? 0)}</p>
+          <ul className="mt-2 divide-y divide-divider">
+            {anul.map((a) => (
+              <li key={a.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">{quantidade(a.quantidade)} × {a.artigo} · {a.onde}</span>
+                  <span className="block text-muted">
+                    {a.motivo ?? "Sem motivo"}{a.antes && ANTES[a.antes] ? ` · ${ANTES[a.antes]}` : ""} · {a.por ?? "Sem nome"}{a.aprovado_por ? `, aprovado por ${a.aprovado_por}` : ""} · {hora(a.quando)}
+                  </span>
+                </span>
+                <span className="shrink-0 font-semibold">{kz(a.valor)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }
 
