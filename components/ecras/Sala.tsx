@@ -6,12 +6,13 @@ import { api, mensagem } from "@/lib/api";
 import { CHAVES, abrirLocal, comCopia, ir, nomeLocal, ouvirLocais, pedidosLocais, type PedidoLocal } from "@/lib/semRede";
 import { useLigacao } from "@/lib/sem-rede/react";
 import { useAgora, useAoVivo } from "@/lib/aoVivo";
-import { ha, hora, kz, nomeDoPedido } from "@/lib/formato";
+import { contaEsquecida, dia, ha, hora, kz, nomeDoPedido } from "@/lib/formato";
 import type { Eu, MesaSala, PedidoResumo, Reserva, Sala as SalaT } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 
-function avisos(p: PedidoResumo): string[] {
+function avisos(p: PedidoResumo, agora: number): string[] {
   const a: string[] = [];
+  if (contaEsquecida(p.aberto_em, agora)) a.push(`Aberta desde ${dia(p.aberto_em)}`);
   if (p.por_confirmar > 0) a.push("Pedido do cliente");
   if (p.chamada_em && p.estado !== "conta_pedida") a.push("Chamou");
   if (p.prontos > 0) a.push(p.prontos === 1 ? "1 pronto" : `${p.prontos} prontos`);
@@ -47,7 +48,7 @@ function CartaoMesa({ mesa, agora, onAbrir, ocupado, reserva, local }: { mesa: M
     );
   }
   const conta = p?.estado === "conta_pedida";
-  const alerta = p ? avisos(p) : [];
+  const alerta = p ? avisos(p, agora) : [];
   const cls = !p ? "border-line bg-surface"
     : conta ? "border-strong bg-strong text-on-strong"
     : "border-accent/50 bg-accent-soft";
@@ -165,6 +166,10 @@ export function Sala({ eu }: { eu: Eu }) {
   const ocupadas = areas.flatMap((a) => a.mesas).filter((m) => m.pedido).length;
   const semMesas = areas.every((a) => a.mesas.length === 0);
   const balcaoLocal = locais.filter((l) => l.tipo === "balcao");
+  // Contas abertas há mais de 12 horas (de outro serviço): ficaram esquecidas e prendem artigos por servir.
+  const esquecidas = [...areas.flatMap((a) => a.mesas.flatMap((m) => (m.pedido ? [m.pedido] : []))), ...balcaoBoss]
+    .filter((p) => contaEsquecida(p.aberto_em, agora))
+    .sort((x, y) => x.aberto_em.localeCompare(y.aberto_em));
   const localDe = (m: MesaSala) => locais.find((l) => l.mesa === m.id || (m.pedido && l.pedido === m.pedido.id));
 
   return (
@@ -186,6 +191,21 @@ export function Sala({ eu }: { eu: Eu }) {
         <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">
           A mostrar a sala guardada às {hora(new Date(copiaEm).toISOString())}. O que os outros aparelhos fizeram depois só aparece quando a ligação voltar.
         </p>
+      )}
+
+      {esquecidas.length > 0 && (
+        <section aria-label="Contas esquecidas" className="rounded-xl border border-danger bg-danger-soft px-4 py-3" role="alert">
+          <p className="text-sm font-bold text-danger">
+            {esquecidas.length === 1 ? "Há 1 conta aberta desde outro dia." : `Há ${esquecidas.length} contas abertas desde outro dia.`} Sirva ou anule o que falta e feche-as.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {esquecidas.map((p) => (
+              <button key={p.id} type="button" onClick={() => ir(router, `/mesa?p=${p.id}`)} className="btn btn-ghost btn-sm bg-surface">
+                {nomeDoPedido(p)} · desde {dia(p.aberto_em)}
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {balcaoLocal.length > 0 && (
@@ -210,7 +230,9 @@ export function Sala({ eu }: { eu: Eu }) {
             {balcaoBoss.map((p) => (
               <button key={p.id} type="button" onClick={() => ir(router, `/mesa?p=${p.id}`)} className="card flex items-center gap-3 px-4 py-3 text-left hover:border-muted">
                 <span className="font-display font-bold">{nomeDoPedido(p)}</span>
-                <span className="text-sm text-muted">{kz(p.total)} · {ha(p.aberto_em, agora)}</span>
+                <span className={`text-sm ${contaEsquecida(p.aberto_em, agora) ? "font-bold text-danger" : "text-muted"}`}>
+                  {kz(p.total)} · {contaEsquecida(p.aberto_em, agora) ? `desde ${dia(p.aberto_em)}` : ha(p.aberto_em, agora)}
+                </span>
               </button>
             ))}
           </div>
