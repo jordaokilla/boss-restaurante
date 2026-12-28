@@ -64,7 +64,7 @@ function eTelemovel(): boolean {
  * No computador (Windows, Mac, Linux), mesmo com a aplicação instalada, abre-se a janela de impressão e não a de
  * partilhar (a mesma correcção da Venda rápida, PR 311 do BOSS, e do BOSS Loja).
  */
-function imprimeNaMoldura(): boolean {
+export function imprimeNaMoldura(): boolean {
   try {
     const ua = navigator.userAgent;
     const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

@@ -4,6 +4,7 @@ import { api, mensagem } from "@/lib/api";
 import { hora, kz } from "@/lib/formato";
 import type { Caixa as CaixaT, EstadoCaixa, Eu } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
+import { BotaoFechoCaixa } from "@/components/BotaoFechoCaixa";
 
 function Erro({ texto }: { texto: string | null }) {
   return texto ? <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">{texto}</p> : null;
@@ -208,14 +209,18 @@ function Aberta({ estado, onMudou, onFechada }: { estado: EstadoCaixa; onMudou: 
   );
 }
 
-function Fechada({ c, onContinuar }: { c: CaixaT; onContinuar: () => void }) {
+function Fechada({ c, largura, onContinuar }: { c: CaixaT; largura: 58 | 80; onContinuar: () => void }) {
   return (
     <section className="card p-5">
       <p className="text-xs font-bold tracking-wider text-muted uppercase">Caixa fechada</p>
       <div className="mt-1"><Diferenca valor={c.diferenca ?? 0} grande /></div>
       <p className="mt-1 text-sm text-muted">{quando(c.fechada_em)}{c.fechada_por ? `, por ${c.fechada_por}` : ""}.{c.nota ? ` «${c.nota}»` : ""}</p>
       <div className="mt-3 border-t border-divider"><ResumoFecho c={c} /></div>
-      <button type="button" className="btn btn-ghost mt-3" onClick={onContinuar}>Concluído</button>
+      <p className="mt-3 text-sm text-muted">O resumo traz a abertura e o fecho, o total vendido, os pedidos, as formas de pagamento, a gaveta, as anulações e as contas por pagar.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <BotaoFechoCaixa caixa={c.id} largura={largura} logo />
+        <button type="button" className="btn btn-ghost" onClick={onContinuar}>Concluído</button>
+      </div>
     </section>
   );
 }
@@ -245,7 +250,7 @@ export function Caixa({ eu }: { eu: Eu }) {
         </p>
       )}
       {fecho ? (
-        <Fechada c={fecho} onContinuar={() => { setFecho(null); carregar(); }} />
+        <Fechada c={fecho} largura={eu.restaurante?.largura_talao ?? 80} onContinuar={() => { setFecho(null); carregar(); }} />
       ) : !estado ? (
         erro ? <Erro texto={erro} /> : <Carregar />
       ) : estado.aberta ? (
