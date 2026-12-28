@@ -370,3 +370,30 @@ export interface PedidoDeImpressao {
 
 /** A fila de impressão da caixa. `recebe`: esta pessoa é a caixa que imprime (a principal, ou quem tem a caixa). */
 export interface FilaDaCaixa { recebe: boolean; principal: string | null; fila: PedidoDeImpressao[] }
+
+/**
+ * A cozinha, o bar ou a caixa chamam o empregado de sala (restaurante.chamar_empregado). `para_mim`/`para_todos`: para
+ * quem abriu a mesa ou o balcão, ou para toda a sala quando essa pessoa já não está. `vou`: quem respondeu «Vou já».
+ */
+export interface ChamadaEquipa {
+  id: string;
+  origem: "cozinha" | "bar" | "caixa";
+  origem_nome: string;
+  estacao_id: string | null;
+  motivo: string | null;
+  pedido: { id: string; tipo: "mesa" | "balcao"; mesa_nome: string | null; numero: number; estado: string } | null;
+  para_mim: boolean;
+  para_todos: boolean;
+  para_nome: string | null;
+  por: string;
+  minha: boolean;
+  chamado_em: string;
+  tocado_em: string;
+  vou: { nome: string; eu: boolean; em: string } | null;
+  /** Só na resposta de chamar: já havia uma chamada em aberto (e `cedo`: tocou há menos de 20 segundos). */
+  repetida?: boolean;
+  cedo?: boolean;
+}
+
+/** `chamadas`: para a sala (por atender, e quem vai durante 2 minutos). `minhas`: as desta estação ou da caixa. */
+export interface ChamadasEquipa { agora: string; sala: boolean; pode_chamar: boolean; chamadas: ChamadaEquipa[]; minhas: ChamadaEquipa[] }

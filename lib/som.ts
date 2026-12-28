@@ -14,7 +14,7 @@
  * criava o seu, e alguns aparelhos (iPad) deixavam-no calado.
  */
 
-export type Toque = "chamar" | "conta" | "pedido_cliente" | "pronto" | "pedido" | "anulacao" | "impressao";
+export type Toque = "chamar" | "conta" | "pedido_cliente" | "pronto" | "pedido" | "anulacao" | "impressao" | "equipa";
 
 type Nota = { f: number; ini: number; dur: number };
 
@@ -41,6 +41,8 @@ const DESENHOS: Record<Toque, Nota[]> = {
   anulacao: repetir([{ f: 2400, ini: 0, dur: 0.22 }, { f: 1400, ini: 0.24, dur: 0.22 }], 5, 0.02),
   // Três apitos: pedido «Imprimir na caixa».
   impressao: repetir([{ f: 1760, ini: 0, dur: 0.15 }, { f: 1760, ini: 0.22, dur: 0.15 }, { f: 2349, ini: 0.44, dur: 0.25 }], 2, 0.3),
+  // Três notas a descer, como um sino de balcão: a cozinha, o bar ou a caixa chamam o empregado.
+  equipa: repetir([{ f: 2637, ini: 0, dur: 0.16 }, { f: 2093, ini: 0.18, dur: 0.16 }, { f: 1568, ini: 0.36, dur: 0.34 }], 3, 0.2),
 };
 
 const VIBRAR: Record<Toque, number[]> = {
@@ -51,6 +53,7 @@ const VIBRAR: Record<Toque, number[]> = {
   pedido: [200, 100, 200, 100, 200, 100, 400],
   anulacao: [700, 150, 700, 150, 700],
   impressao: [250, 100, 250],
+  equipa: [400, 120, 400, 120, 400],
 };
 
 let ctx: AudioContext | null = null;
