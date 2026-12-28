@@ -2,8 +2,8 @@
 \set QUIET on
 set client_min_messages = warning;
 create or replace function pg_temp.como(p_papel text) returns void language sql as $$
-  select set_config('teste.papel', p_papel, false),
-         set_config('teste.uid', case p_papel when 'gerente' then '00000000-0000-0000-0000-00000000000a' else '00000000-0000-0000-0000-00000000000e' end, false);
+  select set_config('teste.papel', case when p_papel = 'caixa' then 'empregado' else p_papel end, false),
+         set_config('teste.uid', case p_papel when 'gerente' then '00000000-0000-0000-0000-00000000000a' when 'caixa' then '00000000-0000-0000-0000-00000000000c' else '00000000-0000-0000-0000-00000000000e' end, false);
 $$;
 create or replace function pg_temp.falha(p_sql text, p_frase text) returns void language plpgsql as $$
 begin
@@ -37,7 +37,7 @@ select pg_temp.ok((select (restaurante._aviso_mensagem(a) ->> 'titulo') = 'Anula
 select pg_temp.falha($$select restaurante.anulacao_pedir('00000000-0000-0000-0000-000000001001', 'outra vez', 1)$$, 'Já pediu');
 
 -- 3. O empregado não decide o seu próprio pedido.
-select pg_temp.falha($$select restaurante.anulacao_decidir((select id from restaurante.anulacoes_pedidas limit 1), true)$$, 'Sem permissão');
+select pg_temp.falha($$select restaurante.anulacao_decidir((select id from restaurante.anulacoes_pedidas limit 1), true)$$, 'Só o gerente ou o caixa');
 
 -- 4. O gerente aprova: anula 1 de 2, com quem pediu e quem aprovou.
 select pg_temp.como('gerente');
@@ -177,5 +177,35 @@ select restaurante.tpa_guardar(null, 240000);
 select pg_temp.ok((restaurante.tpa_guardar(null, 245000.50) -> 'tpa' ->> 'total')::numeric = 245000.50, '18. guardado e corrigido');
 select pg_temp.ok((select count(*) = 1 from restaurante.tpa_totais), '18. um só por dia');
 select pg_temp.ok((restaurante.tpa_guardar(current_date, null) -> 'tpa') = 'null'::jsonb, '18. sem valor apaga');
+
+-- 19. O caixa (chefe de sala) aprova o pedido de um empregado; o dono é avisado.
+insert into restaurante.pedidos (id, company_id, numero, mesa_nome) values ('00000000-0000-0000-0000-000000000105', '00000000-0000-0000-0000-0000000000c1', 5, '11');
+insert into restaurante.pedido_linhas (id, company_id, pedido_id, nome, preco_unitario, quantidade, estado, enviado_em) values
+  ('00000000-0000-0000-0000-000000001009', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000105', 'Picanha', 8000, 1, 'enviado', now()),
+  ('00000000-0000-0000-0000-000000001010', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000105', 'Vinho', 6000, 1, 'enviado', now());
+select pg_temp.como('empregado');
+select restaurante.anulacao_pedir('00000000-0000-0000-0000-000000001009', 'Cliente mudou de ideias', null);
+select pg_temp.falha($$select restaurante.anulacao_decidir((select id from restaurante.anulacoes_pedidas where linha_id = '00000000-0000-0000-0000-000000001009'), true)$$, 'Só o gerente ou o caixa');
+select pg_temp.ok((select '00000000-0000-0000-0000-00000000000c'::uuid = any (d) from (select array(select jsonb_array_elements_text(x -> 'destinatarios'))::uuid[] d
+    from jsonb_array_elements(restaurante.avisos_reclamar(50)) x where (x ->> 'titulo') like '%anulacao%' or (x ->> 'titulo') like 'Anulação%') y limit 1), '19. o aviso do pedido do empregado chega ao caixa');
+select pg_temp.como('caixa');
+select pg_temp.ok(jsonb_array_length(restaurante.anulacoes_pendentes()) >= 1, '19. o caixa vê os pedidos pendentes');
+select pg_temp.ok((restaurante.anulacao_decidir((select id from restaurante.anulacoes_pedidas where linha_id = '00000000-0000-0000-0000-000000001009'), true) ->> 'aceite')::boolean, '19. o caixa aprova o pedido do empregado');
+select pg_temp.ok((select estado = 'anulado' and anulacao_aprovada_por = '00000000-0000-0000-0000-00000000000c' from restaurante.pedido_linhas where id = '00000000-0000-0000-0000-000000001009'), '19. anulado, com o caixa como quem aprovou');
+select pg_temp.ok((select count(*) = 1 from public.notifications where reference_id = '00000000-0000-0000-0000-000000000105' and message like 'Rosa anulou%'), '19. o dono é avisado');
+
+-- 20. O pedido do próprio caixa segue para o gerente.
+select restaurante.anulacao_pedir('00000000-0000-0000-0000-000000001010', 'Garrafa partida', null);
+select pg_temp.ok((select (x ->> 'so_gerente')::boolean from jsonb_array_elements(restaurante.anulacoes_pendentes()) x where x ->> 'linha' = '00000000-0000-0000-0000-000000001010'), '20. marcado como só para o gerente');
+select pg_temp.falha($$select restaurante.anulacao_decidir((select id from restaurante.anulacoes_pedidas where linha_id = '00000000-0000-0000-0000-000000001010'), true)$$, 'segue para o gerente');
+select pg_temp.como('gerente');
+select pg_temp.ok((restaurante.anulacao_decidir((select id from restaurante.anulacoes_pedidas where linha_id = '00000000-0000-0000-0000-000000001010'), false) ->> 'aceite')::boolean = false, '20. o gerente decide o pedido do caixa');
+
+-- 21. O caixa continua sem tirar artigos de uma conta impressa (só o gerente).
+insert into restaurante.pedido_linhas (id, company_id, pedido_id, nome, preco_unitario, quantidade, estado, criado_em) values
+  ('00000000-0000-0000-0000-000000001011', '00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000105', 'Água', 300, 1, 'por_enviar', now() - interval '1 minute');
+select pg_temp.como('caixa');
+select restaurante.consulta_registar('00000000-0000-0000-0000-000000000105');
+select pg_temp.falha($$select restaurante.alterar_linha('00000000-0000-0000-0000-000000001011', 0)$$, 'peça ao gerente');
 
 \echo 'Todas as provas passaram.'

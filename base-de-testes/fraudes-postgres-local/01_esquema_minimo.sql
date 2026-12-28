@@ -96,6 +96,9 @@ create table public.notifications (id uuid primary key default gen_random_uuid()
 create table restaurante.envios (id uuid primary key default gen_random_uuid(), company_id uuid, establishment_id uuid, user_id uuid,
   pedido_id uuid, feita_em timestamptz, recebido_em timestamptz default now(), estado text, mensagem text);
 create function restaurante._dia_servico(uuid, uuid, timestamptz) returns date language sql stable as $$ select current_date $$;
+create table restaurante.equipa (company_id uuid, user_id uuid, papel text, activo boolean default true);
+create table restaurante.equipa_casa (company_id uuid, establishment_id uuid, user_id uuid, pode_caixa boolean default false);
+create function public.is_owner_or_manager(uuid) returns boolean language sql stable as $$ select $1 = '00000000-0000-0000-0000-00000000000d'::uuid $$;
 create function public.get_user_company_id(uuid) returns uuid language sql stable as $$ select '00000000-0000-0000-0000-0000000000c1'::uuid $$;
 -- Imita a resposta da produção: com p_total diferente de 1000, «aviso»; com p_numero 99, «repetida».
 create function restaurante.pagar_contingencia(p_aparelho uuid, p_serie uuid, p_numero integer, p_feita_em timestamptz, p_data date,
@@ -109,3 +112,7 @@ insert into public.companies values ('00000000-0000-0000-0000-0000000000c1');
 insert into public.profiles values ('00000000-0000-0000-0000-00000000000e', 'Nsimba Empregado'), ('00000000-0000-0000-0000-00000000000a', 'Gil Gerente');
 insert into public.profiles values ('00000000-0000-0000-0000-00000000000d', 'Jordão Dono');
 insert into public.user_roles values ('00000000-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-0000000000c1', 'owner');
+insert into public.profiles values ('00000000-0000-0000-0000-00000000000c', 'Rosa Caixa');
+insert into restaurante.equipa values ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000000e', 'empregado', true),
+  ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000000c', 'empregado', true);
+insert into restaurante.equipa_casa values ('00000000-0000-0000-0000-0000000000c1', null, '00000000-0000-0000-0000-00000000000c', true);

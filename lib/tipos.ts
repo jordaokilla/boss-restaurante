@@ -88,6 +88,8 @@ export interface AnulacaoPedida {
   valor: number;
   estado: EstadoLinha;
   por: string | null;
+  /** Pedido feito por um caixa: só o gerente o decide. */
+  so_gerente?: boolean;
 }
 
 /** Um artigo anulado no dia (fecho do dia). */
