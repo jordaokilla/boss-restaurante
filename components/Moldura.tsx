@@ -38,6 +38,7 @@ export function Aviso({ titulo, texto, children }: { titulo: string; texto: stri
  */
 let jaEntrouNestaJanela = false;
 
+<<<<<<< HEAD
 /** Na caixa e nas vendas de hoje, quem tem a caixa chama alguém da sala. */
 function NaCaixa({ companyId }: { companyId: string }) {
   const caminho = usePathname();
@@ -45,6 +46,8 @@ function NaCaixa({ companyId }: { companyId: string }) {
   return <ChamarDaCaixa companyId={companyId} />;
 }
 
+=======
+>>>>>>> origin/main
 /** Primeiro ecrã de cada pessoa, conforme o papel. */
 export function inicioDe(eu: Eu): string {
   if (eu.papel === "cozinha" || eu.papel === "bar") {
