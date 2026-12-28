@@ -1,5 +1,6 @@
 // Provas no navegador do som dos avisos, com a base simulada: a faixa «Ligar o som», e que chamar, pedir a conta,
-// pedido do cliente e prontos tocam (contando as notas que o navegador toca), também fora do ecrã da sala.
+// pedido do cliente e prontos tocam (contando as notas que o navegador toca), também fora do ecrã da sala. E a faixa das
+// mesas que chamaram ou pediram a conta, que abre a mesa certa com um toque.
 // Uso: npx next build && npx next start -p 3100; depois: node base-de-testes/provas_som.mjs <pasta-capturas>
 // Não toca em nenhuma base: o navegador recebe as respostas deste ficheiro.
 import { createRequire } from "node:module";
@@ -44,6 +45,12 @@ async function abrir(browser, papel, { escuro = false, largura = 390 } = {}) {
       case "sala": return json(estado.sala);
       case "caixa": return json({ gere: false, aberta: null, ultima: null });
       case "fila": return json([]);
+      case "pedido": return json({ ...F.pedidos[PEDIDO_3], ...estado.sala.areas[0].mesas.find((x) => x.pedido?.id === PEDIDO_3).pedido });
+      case "conta": {
+        const { linhas, ...p } = F.pedidos[PEDIDO_3];
+        return json({ pedido: p, linhas: linhas.map((l) => ({ nome: l.nome, quantidade: l.quantidade, total: l.preco * l.quantidade })), subtotal: p.total, iva: 0, total: p.total, por_pagar: linhas, facturas: [], parte: null, cliente: null });
+      }
+      case "menu": return json(F.menu);
       case "reservas": return json({ reservas: [] });
       default: return json([]);
     }
@@ -102,8 +109,56 @@ try {
   const r0 = await E.notas();
   await E.mudarMesa3({ chamada_em: new Date(Date.now() + 1000).toISOString() });
   ok((await E.notas()) - r0 >= 4, "nas reservas: toca quando o cliente chama", `${(await E.notas()) - r0} notas`);
+
+  // A faixa diz que mesa é e abre-a, a partir de qualquer ecrã.
+  const faixa = E.pagina.getByRole("alert", { name: "Mesas a chamar" });
+  await E.mudarMesa3({ estado: "aberto", conta_pedida_em: null, chamada_em: new Date().toISOString(), por_confirmar: 0, prontos: 0 });
+  const chamou = faixa.getByRole("link", { name: /Mesa 3 chamou o empregado/ });
+  ok(await chamou.isVisible(), "nas reservas: a faixa diz «Mesa 3 chamou o empregado»");
+  await E.pagina.screenshot({ path: `${PASTA}/05-faixa-chamou-390.png` });
+  await chamou.click();
+  await E.pagina.waitForURL((u) => u.pathname === "/mesa" && u.searchParams.get("p") === PEDIDO_3);
+  await E.pagina.getByRole("button", { name: "Já fui" }).waitFor();
+  ok(true, "tocar na faixa abre a mesa 3, com o botão «Já fui»");
+  ok(!(await faixa.isVisible()), "na própria mesa, a faixa não aparece");
+  await E.pagina.screenshot({ path: `${PASTA}/06-mesa-aberta-390.png` });
+  await E.pagina.getByRole("link", { name: "Reservas" }).click();
+  await E.pagina.waitForURL(/reservas/);
+  ok(await chamou.isVisible(), "sair da mesa sem «Já fui»: a chamada continua na faixa");
+  await E.mudarMesa3({ chamada_em: null });
+  ok(!(await faixa.isVisible()), "chamada atendida: a faixa sai");
+
+  await E.pagina.waitForTimeout(2200);
+  const c0 = await E.notas();
+  const pedida = new Date().toISOString();
+  await E.mudarMesa3({ estado: "conta_pedida", conta_pedida_em: pedida, chamada_em: pedida });
+  ok((await E.notas()) - c0 >= 4, "nas reservas: toca quando o cliente pede a conta");
+  const conta = faixa.getByRole("link", { name: /Mesa 3 pediu a conta/ });
+  ok(await conta.isVisible(), "a faixa diz «Mesa 3 pediu a conta»");
+  await conta.click();
+  await E.pagina.waitForURL((u) => u.pathname === "/mesa" && u.searchParams.get("p") === PEDIDO_3);
+  await E.pagina.getByText("O cliente pediu a conta").waitFor();
+  ok(true, "tocar na faixa da conta abre a mesa 3");
+  await E.pagina.getByRole("link", { name: "Reservas" }).click();
+  await E.pagina.waitForURL(/reservas/);
+  await E.pagina.waitForTimeout(600);
+  ok(!(await faixa.isVisible()), "conta já vista neste aparelho: sai da faixa");
+  await E.mudarMesa3({ estado: "conta_pedida", conta_pedida_em: pedida, chamada_em: null });
+  ok(!(await faixa.isVisible()), "conta marcada pela equipa: não entra na faixa");
   ok(E.erros.length === 0, "sem erros na página", E.erros.join("; "));
   await E.ctx.close();
+
+  // A vigia dos avisos e o ecrã aberto ouvem a base ao mesmo tempo: nenhum ecrã da sala pode cair.
+  for (const [papel, ecra] of [["empregado", `/mesa?p=${PEDIDO_3}`], ["empregado", `/conta?p=${PEDIDO_3}`], ["empregado", "/caixa"],
+    ["empregado", "/estacao?id=c0c0c0c0-0000-4000-8000-000000000001"], ["gerente", "/vendas"], ["gerente", "/gestao"]]) {
+    const V = await abrir(browser, papel);
+    await V.pagina.goto(BASE + ecra);
+    await V.pagina.getByRole("navigation", { name: "Principal" }).waitFor({ timeout: 8000 }).catch(() => {});
+    await V.pagina.waitForTimeout(1200);
+    const queda = V.erros.filter((e) => e.includes("postgres_changes"));
+    ok(queda.length === 0 && await V.pagina.getByRole("navigation", { name: "Principal" }).isVisible(), `${papel}: ${ecra.split("?")[0]} abre com a vigia ligada`, V.erros.join("; "));
+    await V.ctx.close();
+  }
 
   // A cozinha também vê a faixa.
   const C = await abrir(browser, "cozinha");
@@ -118,6 +173,9 @@ try {
     await V.pagina.goto(`${BASE}/sala`);
     await V.pagina.getByText(FAIXA).waitFor();
     await V.pagina.screenshot({ path: `${PASTA}/04-sala-som-desligado-${nome}.png` });
+    await V.mudarMesa3({ chamada_em: new Date().toISOString() });
+    await V.pagina.getByRole("link", { name: /Mesa 3 chamou/ }).waitFor();
+    await V.pagina.screenshot({ path: `${PASTA}/07-faixa-${nome}.png` });
     await V.ctx.close();
   }
 } finally {

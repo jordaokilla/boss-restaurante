@@ -13,6 +13,7 @@ import type { Eu, Papel } from "@/lib/tipos";
 import { BotaoCasa, ListaDeCasas } from "./EscolherCasa";
 import { FaixaSemRede } from "./FaixaSemRede";
 import { FilaDaCaixa } from "./FilaDaCaixa";
+import { ChamadasDeMesa } from "./ChamadasDeMesa";
 import { SomDosAvisos } from "./SomDosAvisos";
 
 export function Carregar({ texto = "A carregar…" }: { texto?: string }) {
@@ -212,6 +213,8 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
       <FaixaSemRede papel={eu.papel} comPin={comPin} />
       {/* Chamar, pedir a conta, pedidos, prontos e anulações tocam alto em todos os ecrãs da equipa. */}
       <SomDosAvisos eu={eu} comPin={comPin} />
+      {/* Quem chamou ou pediu a conta: um toque abre essa mesa, a partir de qualquer ecrã da sala. */}
+      {(eu.papel === "gerente" || eu.papel === "empregado") && <ChamadasDeMesa />}
       {/* O computador da caixa recebe os pedidos «Imprimir na caixa» dos tablets sem impressora. */}
       {(eu.papel === "gerente" || (eu.papel === "empregado" && eu.caixa)) && <FilaDaCaixa eu={eu} />}
       {eu.modulo === "suspenso" && (
