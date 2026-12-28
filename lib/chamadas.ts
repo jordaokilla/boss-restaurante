@@ -23,6 +23,23 @@ export function passouATodos(c: ChamadaEquipa, agora: number): boolean {
  * visível e, por segurança, de 15 em 15 segundos (também para uma chamada passar a toda a sala ao fim de um minuto).
  * `estacao`: a estação de quem chama (cozinha ou bar), para ver as suas.
  */
+/**
+ * A resposta da base, já segura para o ecrã: se a base ainda não tiver as chamadas (migração por aplicar) ou devolver
+ * outra coisa, o ecrã fica sem chamadas em vez de partir a página.
+ */
+function arrumar(d: unknown): ChamadasEquipa | null {
+  if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+  const r = d as Partial<ChamadasEquipa>;
+  return {
+    ...(r as ChamadasEquipa),
+    chamadas: Array.isArray(r.chamadas) ? r.chamadas : [],
+    minhas: Array.isArray(r.minhas) ? r.minhas : [],
+    agora: typeof r.agora === "string" ? r.agora : new Date().toISOString(),
+    sala: !!r.sala,
+    pode_chamar: !!r.pode_chamar,
+  };
+}
+
 export function useChamadas(companyId: string | null | undefined, estacao?: string | null) {
   const [dados, setDados] = useState<ChamadasEquipa | null>(null);
   // Um canal por ecrã que usa as chamadas (a sala e a caixa podem estar abertas ao mesmo tempo): o mesmo nome
@@ -35,7 +52,7 @@ export function useChamadas(companyId: string | null | undefined, estacao?: stri
 
   const carregar = useCallback(async () => {
     try {
-      setDados(await api.chamadasEquipa(estacaoRef.current));
+      setDados(arrumar(await api.chamadasEquipa(estacaoRef.current)));
     } catch {
       // Sem rede ou base ainda sem as chamadas: tenta outra vez na próxima volta.
     }
