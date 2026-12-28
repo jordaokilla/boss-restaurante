@@ -17,6 +17,12 @@ export interface OpcoesServico {
   semLigacao: string;
   extras?: string[];
   importar?: string | null;
+  /**
+   * Notificações push mais insistentes: ficam no ecrã até alguém lhes tocar, voltam a tocar e a vibrar mesmo quando
+   * substituem uma anterior, e vibram com força onde o aparelho deixa. Envolve o showNotification antes de importar
+   * o service worker do Progressier, que o chama com o conteúdo do aviso.
+   */
+  reforcarNotificacoes?: boolean;
 }
 
 export function servicoSemRede(o: OpcoesServico): string {
@@ -106,6 +112,23 @@ self.addEventListener("message", (e) => {
   }
 });
 `;
+  const reforcar = o.reforcarNotificacoes ? `
+(function () {
+  var R = self.ServiceWorkerRegistration && self.ServiceWorkerRegistration.prototype;
+  if (!R || R.__bossReforco) return;
+  var original = R.showNotification;
+  R.showNotification = function (titulo, opcoes) {
+    var o = Object.assign({}, opcoes || {});
+    o.requireInteraction = true;
+    o.silent = false;
+    o.renotify = true;
+    if (!o.tag) o.tag = "boss-" + Date.now();
+    o.vibrate = [600, 150, 600, 150, 600, 150, 900];
+    return original.call(this, titulo, o);
+  };
+  R.__bossReforco = true;
+})();
+` : "";
   const importar = o.importar ? `\nif (typeof importScripts === "function") {\n  importScripts(${JSON.stringify(o.importar)});\n}\n` : "";
-  return corpo + importar;
+  return corpo + reforcar + importar;
 }

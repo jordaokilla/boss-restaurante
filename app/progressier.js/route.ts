@@ -19,6 +19,8 @@ export function GET() {
     semLigacao: "/offline.html",
     extras: ["/boss.png", "/icone-192.png", "/manifest.webmanifest"],
     importar: PROGRESSIER?.sw ?? null,
+    // Chamar o empregado, pedir a conta e os outros avisos: ficam no ecrã até alguém lhes tocar e vibram com força.
+    reforcarNotificacoes: true,
   });
   return new Response(corpo, {
     headers: {
