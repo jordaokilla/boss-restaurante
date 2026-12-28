@@ -125,6 +125,8 @@ export interface Talao {
   mesa_nome: string | null;
   /** "anulado": todo o talão foi anulado há poucos minutos (a estação vê o aviso para parar). */
   estado: "enviado" | "a_preparar" | "pronto" | "anulado";
+  /** O pedido já foi pago (venda ao balcão): é a estação que entrega ao cliente. */
+  pago?: boolean;
   desde: string;
   pronto_em: string | null;
   anulado_em?: string | null;
