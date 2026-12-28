@@ -31,6 +31,12 @@ export function Aviso({ titulo, texto, children }: { titulo: string; texto: stri
   );
 }
 
+/**
+ * Alguém já entrou nesta janela. Depois de «Trocar» num aparelho com PIN, a pessoa seguinte começa do seu ecrã e
+ * não do último que ficou aberto; só um aparelho acabado de abrir (por exemplo, por uma notificação) guarda a mesa.
+ */
+let jaEntrouNestaJanela = false;
+
 /** Primeiro ecrã de cada pessoa, conforme o papel. */
 export function inicioDe(eu: Eu): string {
   if (eu.papel === "cozinha" || eu.papel === "bar") {
@@ -85,9 +91,18 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
   useEffect(() => {
     // Sem sessão (por exemplo, ao tocar num aviso no telemóvel): depois de entrar volta a este ecrã, e não à sala.
     // Num aparelho com entrada por PIN (partilhado), volta sempre à equipa: a pessoa seguinte começa do seu ecrã.
-    if (semSessao) router.replace(terminal ? "/entrar" : `/entrar?voltar=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    // Excepção: o aparelho acabou de abrir (ninguém tinha entrado ainda nesta janela) num aviso que abre uma mesa ou
+    // uma conta. Aí a pessoa entra com o PIN e vai logo para essa mesa.
+    if (semSessao) {
+      const aqui = window.location.pathname + window.location.search;
+      const doAviso = !jaEntrouNestaJanela && /^\/(mesa|conta)\?/.test(aqui);
+      router.replace(terminal && !doAviso ? "/entrar" : `/entrar?voltar=${encodeURIComponent(aqui)}`);
+    }
     else if (porConfigurar) router.replace("/configurar");
   }, [semSessao, porConfigurar, router, terminal]);
+  useEffect(() => {
+    if (estado.fase === "pronto") jaEntrouNestaJanela = true;
+  }, [estado.fase]);
 
   if (estado.fase === "erro") {
     return (
