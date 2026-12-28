@@ -1,0 +1,17 @@
+create role authenticated;
+create schema auth; create schema restaurante;
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('teste.uid', true),'')::uuid $$;
+create table public.profiles (id uuid primary key, full_name text);
+create table restaurante.estacoes (id uuid primary key, company_id uuid, nome text, tipo text);
+create table restaurante.areas (id uuid primary key default gen_random_uuid(), company_id uuid, establishment_id uuid, nome text, ordem int default 0);
+create table restaurante.mesas (id uuid primary key default gen_random_uuid(), company_id uuid, area_id uuid, nome text, lugares int, activa boolean default true, ordem int default 0);
+create table restaurante.pedidos (id uuid primary key default gen_random_uuid(), company_id uuid, establishment_id uuid, numero int, tipo text, mesa_id uuid, mesa_nome text, estado text default 'aberto', aberto_em timestamptz default now(), fechado_em timestamptz);
+create table restaurante.pedido_linhas (id uuid primary key default gen_random_uuid(), company_id uuid, establishment_id uuid, pedido_id uuid, product_id uuid, nome text, preco_unitario numeric default 100, taxa_iva numeric default 14, quantidade numeric default 1, nota text, estacao_id uuid, estado text, origem text default 'equipa', lote uuid, criado_em timestamptz default now(), enviado_em timestamptz, iniciado_em timestamptz, pronto_em timestamptz, servido_em timestamptz, anulado_por uuid, anulado_motivo text, facturada numeric default 0, anulado_em timestamptz, anulado_antes text);
+create function restaurante._exige(variadic p text[]) returns uuid language plpgsql as $$ begin if not (current_setting('teste.papel') = any(p)) then raise exception 'sem permissao'; end if; return 'c0000000-0000-0000-0000-000000000001'::uuid; end $$;
+create function restaurante._papel() returns text language sql as $$ select current_setting('teste.papel') $$;
+create function restaurante._casa() returns uuid language sql as $$ select null::uuid $$;
+create function restaurante._preco_final(p numeric, iva numeric) returns numeric language sql as $$ select round(p*(1+iva/100),2) $$;
+create function restaurante._resumo(p restaurante.pedidos) returns jsonb language sql as $$ select jsonb_build_object('id',p.id,'numero',p.numero) $$;
+create function restaurante._aberto_por(p restaurante.pedidos) returns jsonb language sql as $$ select '{}'::jsonb $$;
+insert into public.profiles values ('a0000000-0000-0000-0000-00000000000b','Bia do Bar'),('a0000000-0000-0000-0000-00000000000e','Nsimba Empregado');
+insert into restaurante.estacoes values ('e0000000-0000-0000-0000-00000000000c','c0000000-0000-0000-0000-000000000001','Cozinha','cozinha'),('e0000000-0000-0000-0000-00000000000b','c0000000-0000-0000-0000-000000000001','Bar','bar');

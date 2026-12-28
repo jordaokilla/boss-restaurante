@@ -4,8 +4,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, Minus, Plus, Smartphone } from "lucide-react";
 import { SEM_LIGACAO, api, mensagem } from "@/lib/api";
-import { useAoVivo } from "@/lib/aoVivo";
-import { ESTADO_LINHA, FORMA, hora, kz, nomeDoPedido, notaDoArtigo, quantidade, textoEnviar } from "@/lib/formato";
+import { useAgora, useAoVivo } from "@/lib/aoVivo";
+import { ESTADO_LINHA, FORMA, contaEsquecida, dia, hora, kz, nomeDoPedido, notaDoArtigo, quantidade, quando, textoEnviar } from "@/lib/formato";
 import type { AnulacaoPedida, Categoria, Estacao, Eu, Linha, Pedido } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
@@ -27,6 +27,7 @@ const COR_ESTADO: Record<Linha["estado"], string> = {
 };
 
 function EditarLinha({ linha, gerente, caixa, estacoes, pedida, onFeito, onFechar }: { linha: Linha; gerente: boolean; caixa: boolean; estacoes: Estacao[]; pedida: AnulacaoPedida | null; onFeito: () => void; onFechar: () => void }) {
+  const agora = useAgora();
   // Por enviar: a quantidade do artigo. Já enviado: quantas unidades anular (todas, por omissão).
   const [qtd, setQtd] = useState(linha.quantidade);
   const [nota, setNota] = useState(linha.nota ?? "");
@@ -83,6 +84,12 @@ function EditarLinha({ linha, gerente, caixa, estacoes, pedida, onFeito, onFecha
         {quantidade(linha.quantidade)} × {linha.nome} {linha.estado === "por_confirmar" ? "foi pedido pelo cliente" : linha.estado === "servido" ? "já foi servido" : linha.estado === "pronto" ? "está pronto" : linha.estado === "a_preparar" ? "está a ser preparado" : "já foi enviado"}.
         {anulavel && !gerente && !pedida && (caixa ? " Para o anular, peça ao gerente: o artigo fica na conta até ele aprovar." : " Para o anular, peça ao gerente ou ao caixa: o artigo fica na conta até um deles aprovar.")}
       </p>
+      {(linha.pronto_em || linha.servido_em) && (
+        <ul className="space-y-0.5 text-sm text-muted">
+          {linha.pronto_em && <li>Pronto {quando(linha.pronto_em, agora)}{linha.pronto_por_nome ? `, marcado por ${linha.pronto_por_nome}` : ""}.</li>}
+          {linha.servido_em && <li>Servido {quando(linha.servido_em, agora)}{linha.servido_por_nome ? `, marcado por ${linha.servido_por_nome}` : ""}.</li>}
+        </ul>
+      )}
       {porEntregar && (
         <button type="button" className="btn btn-strong w-full" disabled={ocupado} onClick={() => correr(() => api.avancar([linha.id], "servido"))}>
           Já foi à mesa: marcar como servido
@@ -204,6 +211,7 @@ function FacturasDoPedido({ pedido, largura }: { pedido: Pedido; largura: 58 | 8
 export function Mesa({ eu }: { eu: Eu }) {
   const id = useSearchParams().get("p") ?? "";
   const router = useRouter();
+  const agora = useAgora();
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const [menu, setMenu] = useState<Categoria[] | null>(null);
   const [categoria, setCategoria] = useState<string | null>(null);
@@ -285,8 +293,13 @@ export function Mesa({ eu }: { eu: Eu }) {
           <div>
             <h1 className="h-title">{nomeDoPedido(pedido)}</h1>
             <p className="text-sm text-muted">
-              {pedido.pessoas ? `${pedido.pessoas} pessoas · ` : ""}aberta às {hora(pedido.aberto_em)}
+              {pedido.pessoas ? `${pedido.pessoas} pessoas · ` : ""}aberta {quando(pedido.aberto_em, agora)}
             </p>
+            {emCurso && contaEsquecida(pedido.aberto_em, agora) && (
+              <p className="mt-1 rounded-lg bg-danger-soft px-2.5 py-1 text-sm font-bold text-danger" role="alert">
+                Esta conta está aberta desde {dia(pedido.aberto_em)}. Sirva ou anule o que falta e feche-a.
+              </p>
+            )}
             {pedido.estado === "conta_pedida" && (
               <p className="mt-1 inline-block rounded-lg bg-accent-soft px-2.5 py-1 text-sm font-bold text-accent-text" role="status">O cliente pediu a conta</p>
             )}

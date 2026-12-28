@@ -46,7 +46,7 @@ function dados(papel) {
   return { F, fecho };
 }
 
-async function contexto(browser, papel, { escuro = false, largura = 390 } = {}) {
+async function contexto(browser, papel, { escuro = false, largura = 390, caixa = false } = {}) {
   const { F, fecho } = dados(papel);
   const ctx = await browser.newContext({ viewport: { width: largura, height: largura < 600 ? 844 : 900 }, deviceScaleFactor: 2, colorScheme: escuro ? "dark" : "light", locale: "pt-AO", timezoneId: "Africa/Luanda" });
   const user = { id: F.eu.user_id, aud: "authenticated", role: "authenticated", email: `${papel}@rest.teste`, app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
@@ -68,6 +68,7 @@ async function contexto(browser, papel, { escuro = false, largura = 390 } = {}) 
       case "pedido": return json(F.pedidos[PEDIDO_3]);
       case "fecho_do_dia": return json(fecho);
       case "tpa_guardar": return json({ ...fecho, tpa: { total: 236000, por: "Carlos Cozinha", em: new Date().toISOString() } });
+      case "caixa": return json({ gere: false, aberta: null, ultima: null, pode_caixa: caixa });
       case "caixa_fechos_do_dia": case "caixa_fechos": return json([]);
       default: return json(null);
     }
@@ -105,4 +106,5 @@ await foto("gerente", { escuro: true }, "/gestao?t=fecho", "11-gerente-fecho-tpa
   await pg.getByLabel(/Total do TPA/).fill("236 000"); await pg.getByRole("button", { name: "Guardar" }).click(); await espera(500);
   await pg.getByText(/Total do TPA:/).scrollIntoViewIfNeeded();
 });
+await foto("empregado", { caixa: true }, `/mesa?p=${PEDIDO_3}`, "12-caixa-mesa-aprovar");
 await browser.close();

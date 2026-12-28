@@ -132,6 +132,12 @@ export interface Linha {
   facturada: number;
   criado_em: string;
   anulado_motivo: string | null;
+  /** Quando ficou pronto e quem o marcou (só depois da migração 20270662090000 do appbossao). */
+  pronto_em?: string | null;
+  pronto_por_nome?: string | null;
+  /** Quando foi servido e quem o marcou. */
+  servido_em?: string | null;
+  servido_por_nome?: string | null;
 }
 
 export interface Pedido extends PedidoResumo {
