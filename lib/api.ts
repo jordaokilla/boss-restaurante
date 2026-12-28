@@ -96,6 +96,8 @@ export const api = {
     rpc<string>("adicionar", { p_pedido: pedido, p_item: item, p_quantidade: quantidade, p_nota: nota ?? null }),
   alterarLinha: (linha: string, quantidade: number, nota?: string | null) =>
     rpc<void>("alterar_linha", { p_linha: linha, p_quantidade: quantidade, p_nota: nota ?? null }),
+  /** Só a nota de um artigo por confirmar (pedido do cliente) ou por enviar: o empregado junta o que combinou com o cliente. */
+  notaLinha: (linha: string, nota: string) => rpc<void>("nota_linha", { p_linha: linha, p_nota: nota }),
   enviar: async (pedido: string) => {
     const n = await rpc<number>("enviar", { p_pedido: pedido });
     window.dispatchEvent(new Event(PEDIDO_ENVIADO));
