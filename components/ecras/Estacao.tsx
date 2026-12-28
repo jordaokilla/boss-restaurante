@@ -30,7 +30,7 @@ function apitar() {
   }
 }
 
-function Cartao({ t, agora, podeMexer, ocupado, onAvancar }: { t: Talao; agora: number; podeMexer: boolean; ocupado: boolean; onAvancar: (estado: "a_preparar" | "pronto") => void }) {
+function Cartao({ t, agora, podeMexer, ocupado, onAvancar }: { t: Talao; agora: number; podeMexer: boolean; ocupado: boolean; onAvancar: (estado: "a_preparar" | "pronto" | "servido") => void }) {
   if (t.estado === "anulado") {
     return (
       <article className="rounded-2xl border-2 border-danger bg-danger-soft p-4" role="alert">
@@ -76,7 +76,12 @@ function Cartao({ t, agora, podeMexer, ocupado, onAvancar }: { t: Talao; agora: 
           ),
         )}
       </ul>
-      {t.estado === "pronto" ? (
+      {t.estado === "pronto" && t.pago && podeMexer ? (
+        // Pago ao balcão: o cliente espera aqui e é a estação que lhe entrega.
+        <button type="button" disabled={ocupado} onClick={() => onAvancar("servido")} className="btn btn-primary mt-3 w-full">
+          Pago · marcar como entregue
+        </button>
+      ) : t.estado === "pronto" ? (
         esquecido ? (
           <p className="mt-3 rounded-lg bg-surface px-3 py-2 text-center text-sm font-bold text-danger">À espera do empregado há {ha(t.pronto_em, agora)}. Avise a sala.</p>
         ) : (
@@ -149,10 +154,12 @@ export function Estacao({ eu }: { eu: Eu }) {
   const emEspera = (fila ?? []).filter((t) => t.estado === "enviado" || t.estado === "a_preparar").length;
   const anulados = (fila ?? []).filter((t) => t.estado === "anulado");
 
-  async function avancar(t: Talao, estado: "a_preparar" | "pronto") {
+  async function avancar(t: Talao, estado: "a_preparar" | "pronto" | "servido") {
     setOcupado(true);
     try {
-      await api.avancar(t.linhas.filter((l) => l.estado !== "pronto" && l.estado !== "anulado").map((l) => l.id), estado);
+      // Entregar leva só o que está pronto; começar e marcar pronto levam o que ainda não está.
+      const linhas = estado === "servido" ? t.linhas.filter((l) => l.estado === "pronto") : t.linhas.filter((l) => l.estado !== "pronto" && l.estado !== "anulado");
+      await api.avancar(linhas.map((l) => l.id), estado);
       await carregar();
     } catch (err) {
       setErro(mensagem(err));
