@@ -1,7 +1,7 @@
 "use client";
 import { emSessaoPin, supabase, supabaseConta, supabasePublico } from "./supabase";
 import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
-import type { Caixa, Casa, ContaDeHoje, FilaDaCaixa, PessoaDaCaixa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
+import type { Caixa, RelatorioCaixa, Casa, ContaDeHoje, FilaDaCaixa, PessoaDaCaixa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
 
 export const SEM_LIGACAO = "Sem ligação ao servidor. Verifique a internet e tente de novo.";
 
@@ -149,6 +149,8 @@ export const api = {
   caixaSaida: (valor: number, motivo: string) => rpc<EstadoCaixa>("caixa_saida", { p_valor: valor, p_motivo: motivo }),
   caixaFechar: (contado: number, nota?: string) => rpc<Caixa>("caixa_fechar", { p_contado: contado, p_nota: nota?.trim() || null }),
   caixaFechos: (limite = 30) => rpc<Caixa[]>("caixa_fechos", { p_limite: limite }),
+  /** O resumo de uma caixa para imprimir: quem gere, de qualquer caixa; os outros, só da que acabaram de fechar. */
+  caixaRelatorio: (caixa: string) => rpc<RelatorioCaixa>("caixa_relatorio", { p_caixa: caixa }),
   /** Papel «Caixa»: quem, entre os empregados de mesa desta casa, tem a caixa (só o gerente vê e muda). */
   caixaPessoas: () => rpc<PessoaDaCaixa[]>("caixa_pessoas"),
   caixaPermissao: (pessoa: string, pode: boolean) => rpc<PessoaDaCaixa[]>("caixa_permissao", { p_user: pessoa, p_pode: pode }),

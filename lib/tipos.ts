@@ -208,6 +208,36 @@ export interface Caixa {
   diferenca?: number;
 }
 
+/** Uma conta (mesa ou balcão) que ficou por pagar no momento do fecho da caixa. */
+export interface ContaAbertaNoFecho { pedido: string; onde: string; total: number; aberto_em: string; aberto_por: string | null }
+
+/** Um artigo anulado durante o turno (para o resumo do fecho). */
+export interface AnulacaoDoTurno { id: string; onde: string; artigo: string; quantidade: number; valor: number; motivo: string | null; por: string | null; quando: string }
+
+/** Um movimento da gaveta (entrada ou saída), como vem no relatório da caixa. */
+export interface MovimentoCaixa extends SaidaCaixa { tipo?: "entrada" | "saida"; anulada_em?: string | null }
+
+/**
+ * O resumo de uma caixa para imprimir (restaurante.caixa_relatorio): quem gere vê o de qualquer caixa; os outros só o
+ * da caixa que acabaram de fechar. `abertas` vem nulo nos fechos antigos, que não guardaram as contas abertas.
+ */
+export interface RelatorioCaixa {
+  casa: string | null;
+  empresa: string | null;
+  largura_talao: 58 | 80 | null;
+  caixa: Omit<Caixa, "saidas"> & { entradas_total?: number; saidas: MovimentoCaixa[] };
+  facturas: number;
+  pedidos?: number;
+  total: number;
+  por_forma: Partial<Record<Forma, number>>;
+  artigos: { nome: string; quantidade: number; total: number }[];
+  conta_quarto: { contas: number; total: number };
+  anulacoes: AnulacaoDoTurno[];
+  abertas?: ContaAbertaNoFecho[] | null;
+  abertas_total?: number | null;
+  numerario_fora_caixa?: number;
+}
+
 export interface EstadoCaixa {
   gere: boolean;
   aberta: Caixa | null;
