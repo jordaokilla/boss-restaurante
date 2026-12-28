@@ -6,29 +6,11 @@ import { useAgora, useAoVivo } from "@/lib/aoVivo";
 import { ha, minutos, nomeDoPedido, quantidade } from "@/lib/formato";
 import type { Eu, Talao } from "@/lib/tipos";
 import { Carregar, Moldura, inicioDe } from "@/components/Moldura";
+import { tocar } from "@/lib/som";
 
 const ATRASO_MIN = 15;
 /** Um artigo pronto que espera mais do que isto pelo empregado fica em destaque (antes saía do ecrã ao fim de 30 minutos). */
 const PRONTO_ESPERA_MIN = 30;
-
-/** Um toque curto quando chega um pedido novo (só depois de a pessoa já ter tocado no ecrã). */
-function apitar() {
-  try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const ganho = ctx.createGain();
-    osc.frequency.value = 880;
-    ganho.gain.setValueAtTime(0.15, ctx.currentTime);
-    ganho.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
-    osc.connect(ganho).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.5);
-    osc.onended = () => ctx.close();
-  } catch {
-    /* sem som neste aparelho */
-  }
-}
 
 function Cartao({ t, agora, podeMexer, ocupado, onAvancar }: { t: Talao; agora: number; podeMexer: boolean; ocupado: boolean; onAvancar: (estado: "a_preparar" | "pronto" | "servido") => void }) {
   if (t.estado === "anulado") {
@@ -127,7 +109,9 @@ export function Estacao({ eu }: { eu: Eu }) {
       // Também apita quando chega uma anulação: a cozinha tem de parar o que estava a fazer.
       const anuladas = nova.flatMap((t) => t.linhas.filter((l) => l.estado === "anulado").map((l) => l.id));
       const anulacaoNova = !!anulacoes.current && anuladas.some((l) => !anulacoes.current!.has(l));
-      if ((conhecidos.current && novos.some((l) => !conhecidos.current!.has(l))) || anulacaoNova) apitar();
+      // Alto e repetido: a cozinha e o bar são barulhentos.
+      if (anulacaoNova) tocar("anulacao");
+      if (conhecidos.current && novos.some((l) => !conhecidos.current!.has(l))) tocar("pedido");
       conhecidos.current = new Set(nova.map((t) => t.lote));
       anulacoes.current = new Set(anuladas);
       setFila(nova);
