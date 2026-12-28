@@ -17,6 +17,7 @@ import { Erro, Interruptor } from "@/components/Interruptor";
 import { Aparelhos, EstadoPinDaPessoa, usePinDaEquipa } from "@/components/ecras/GestaoPin";
 import { Miniatura } from "@/components/Miniatura";
 import { Diferenca, quando, ResumoFecho } from "@/components/ecras/Caixa";
+import { BotaoFechoCaixa } from "@/components/BotaoFechoCaixa";
 import type { Caixa } from "@/lib/tipos";
 import { semPinCurto } from "@/lib/semPin";
 
@@ -744,6 +745,7 @@ function FechosDeCaixa() {
               {aberto === c.id && (
                 <div className="mt-2 border-t border-divider">
                   <ResumoFecho c={c} />
+                  <div className="py-2"><BotaoFechoCaixa caixa={c.id} largura={80} className="btn btn-ghost btn-sm" texto="Imprimir o resumo" /></div>
                   <p className="pb-1 text-xs text-muted">
                     Aberta {quando(c.aberta_em)}{c.aberta_por ? ` por ${c.aberta_por}` : ""}.
                     {c.saidas.length > 0 && ` Saídas: ${c.saidas.map((s) => `${s.motivo} (${kz(s.valor)})`).join(", ")}.`}
