@@ -6,29 +6,8 @@ import { imprimirConta } from "@/lib/imprimirConta";
 import { imprimirTalao } from "@/lib/imprimirTalao";
 import { nomeDoPedido } from "@/lib/formato";
 import { supabase } from "@/lib/supabase";
+import { tocar } from "@/lib/som";
 import type { Eu, PedidoDeImpressao } from "@/lib/tipos";
-
-/** Um toque curto quando chega um pedido novo (o computador da caixa pode estar com o ecrã noutra coisa). */
-function tocar() {
-  try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = "sine";
-    o.frequency.value = 880;
-    g.gain.setValueAtTime(0.0001, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
-    o.connect(g).connect(ctx.destination);
-    o.start();
-    o.stop(ctx.currentTime + 0.4);
-    o.onended = () => ctx.close();
-  } catch {
-    // Sem som: a faixa basta.
-  }
-}
 
 function hora(iso: string) {
   return new Date(iso).toLocaleTimeString("pt-AO", { hour: "2-digit", minute: "2-digit" });
@@ -51,7 +30,7 @@ export function FilaDaCaixa({ eu }: { eu: Eu }) {
       const r = await api.caixaImpressoes();
       const nova = r.recebe ? r.fila : [];
       const antes = vistos.current;
-      if (antes && nova.some((p) => !antes.has(p.id))) tocar();
+      if (antes && nova.some((p) => !antes.has(p.id))) tocar("impressao");
       vistos.current = new Set(nova.map((p) => p.id));
       setFila(nova);
     } catch {
