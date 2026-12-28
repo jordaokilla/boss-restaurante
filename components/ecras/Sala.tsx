@@ -1,11 +1,12 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BellRing, CloudOff, Plus } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { CHAVES, abrirLocal, comCopia, ir, nomeLocal, ouvirLocais, pedidosLocais, type PedidoLocal } from "@/lib/semRede";
 import { useLigacao } from "@/lib/sem-rede/react";
 import { useAgora, useAoVivo } from "@/lib/aoVivo";
+import { observarSala } from "@/lib/avisosDaSala";
 import { contaEsquecida, dia, ha, hora, kz, nomeDoPedido } from "@/lib/formato";
 import type { Eu, MesaSala, PedidoResumo, Reserva, Sala as SalaT } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
@@ -103,10 +104,16 @@ export function Sala({ eu }: { eu: Eu }) {
   const locais = todosLocais.filter((l) => !l.paga);
   const pagos = new Set(todosLocais.flatMap((l) => (l.paga ? [l.id, ...(l.pedido ? [l.pedido] : [])] : [])));
 
+  const euRef = useRef(eu);
+  useEffect(() => {
+    euRef.current = eu;
+  }, [eu]);
   const carregar = useCallback(async () => {
     try {
       // Sem internet, a última sala guardada neste aparelho (com a hora da cópia).
       const r = await comCopia(CHAVES.sala, api.sala);
+      // Chamou, conta pedida, pedido pelo QR, prontos: toca alto (só com a sala verdadeira, não com a cópia).
+      if (r.copiaEm === null) observarSala(r.dados, euRef.current);
       setSala(r.dados);
       setCopiaEm(r.copiaEm);
       setErro(null);

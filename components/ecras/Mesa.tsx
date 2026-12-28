@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, Minus, Plus, Smartphone } from "lucide-react";
+import { ArrowLeft, MessageSquarePlus, Minus, Plus, Smartphone } from "lucide-react";
 import { SEM_LIGACAO, api, mensagem } from "@/lib/api";
 import { useAgora, useAoVivo } from "@/lib/aoVivo";
 import { ESTADO_LINHA, FORMA, contaEsquecida, dia, hora, kz, nomeDoPedido, notaDoArtigo, quantidade, quando, textoEnviar } from "@/lib/formato";
@@ -191,6 +191,47 @@ function AnulacoesPorDecidir({ pedidas, gerente, caixa, ocupado, correr }: { ped
   );
 }
 
+/**
+ * A nota de um artigo que o cliente pediu pelo telemóvel, antes de o empregado confirmar: ele combina com o cliente à mesa
+ * («mal ou bem passada?») e junta-o aqui. Só muda a nota; a quantidade e o preço ficam como o cliente pediu.
+ */
+function NotaAntesDeEnviar({ linha, estacoes, onFeito, onFechar }: { linha: Linha; estacoes: Estacao[]; onFeito: () => void; onFechar: () => void }) {
+  const [nota, setNota] = useState(linha.nota ?? "");
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const { rotulo, exemplo } = notaDoArtigo(linha.estacao_id, estacoes);
+  const mudou = nota.trim() !== (linha.nota ?? "").trim();
+
+  async function guardar() {
+    setOcupado(true);
+    setErro(null);
+    try {
+      await api.notaLinha(linha.id, nota);
+      onFeito();
+      onFechar();
+    } catch (err) {
+      setErro(mensagem(err));
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (mudou) void guardar(); }}>
+      <p className="text-[15px] text-muted">{quantidade(linha.quantidade)} × {linha.nome}, pedido pelo cliente.</p>
+      <div>
+        <label className="field-label" htmlFor="n-nota">{rotulo}</label>
+        <input id="n-nota" className="field" placeholder={exemplo} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={200} autoComplete="off" autoFocus />
+        <p className="hint">{linha.nota ? "Esta é a nota que o cliente escreveu. Junte o que combinou com ele ou corrija-a." : "Escreva o que combinou com o cliente."} Segue com o artigo quando confirmar o pedido.</p>
+      </div>
+      {erro && <p className="text-sm font-medium text-danger" role="alert">{erro}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="btn btn-ghost" disabled={ocupado} onClick={onFechar}>Cancelar</button>
+        <button type="submit" className="btn btn-primary" disabled={ocupado || !mudou}>{ocupado ? "A guardar…" : "Guardar nota"}</button>
+      </div>
+    </form>
+  );
+}
+
 /** As facturas de um pedido com contas separadas, cada uma com o seu talão. */
 function FacturasDoPedido({ pedido, largura }: { pedido: Pedido; largura: 58 | 80 }) {
   return (
@@ -219,6 +260,7 @@ export function Mesa({ eu }: { eu: Eu }) {
   const [ocupado, setOcupado] = useState(false);
   const [aEditar, setAEditar] = useState<Linha | null>(null);
   const [aRecusar, setARecusar] = useState(false);
+  const [aNotar, setANotar] = useState<Linha | null>(null);
   const largura = eu.restaurante?.largura_talao ?? 80;
 
   const carregar = useCallback(async () => {
@@ -386,9 +428,20 @@ export function Mesa({ eu }: { eu: Eu }) {
           <p className="flex items-center gap-2 font-display text-[15px] font-bold"><Smartphone size={17} aria-hidden />Pedido do cliente por confirmar</p>
           <ul className="mt-3 space-y-1.5 text-sm">
             {doCliente.map((l) => (
-              <li key={l.id} className="flex justify-between gap-3">
-                <span>{quantidade(l.quantidade)} × {l.nome}{l.nota && <span className="block text-xs text-accent">{l.nota}</span>}</span>
-                <span className="shrink-0 opacity-80">{kz(l.preco * l.quantidade)}</span>
+              <li key={l.id} className="flex items-start justify-between gap-3">
+                <span className="min-w-0 pt-2.5">{quantidade(l.quantidade)} × {l.nome}{l.nota && <span className="block text-xs break-words text-accent">{l.nota}</span>}</span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="opacity-80">{kz(l.preco * l.quantidade)}</span>
+                  <button
+                    type="button"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-on-strong/30 px-3 text-xs font-semibold disabled:opacity-50"
+                    disabled={ocupado}
+                    onClick={() => setANotar(l)}
+                    aria-label={`${l.nota ? "Mudar a nota de" : "Juntar uma nota a"} ${l.nome}`}
+                  >
+                    <MessageSquarePlus size={14} aria-hidden />Nota
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
@@ -529,6 +582,10 @@ export function Mesa({ eu }: { eu: Eu }) {
           </div>
         </div>
       )}
+
+      <Folha aberta={!!aNotar} titulo={aNotar ? aNotar.nome : ""} onFechar={() => setANotar(null)}>
+        {aNotar && <NotaAntesDeEnviar key={aNotar.id} linha={aNotar} estacoes={eu.estacoes} onFeito={carregar} onFechar={() => setANotar(null)} />}
+      </Folha>
 
       <Folha aberta={!!aEditar} titulo={aEditar ? aEditar.nome : ""} onFechar={() => setAEditar(null)}>
         {aEditar && <EditarLinha key={aEditar.id} linha={aEditar} gerente={eu.papel === "gerente"} caixa={eu.papel === "empregado" && !!eu.caixa} estacoes={eu.estacoes} pedida={pedidas.find((a) => a.linha === aEditar.id) ?? null} onFeito={carregar} onFechar={() => setAEditar(null)} />}
