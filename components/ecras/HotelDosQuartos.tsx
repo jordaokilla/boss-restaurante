@@ -10,7 +10,8 @@ import { Erro } from "@/components/Interruptor";
  * Gestão › Definições: a que hotel vão as contas do quarto deste restaurante (restaurante.hotel_dos_quartos).
  * Cada restaurante liga-se a um só hotel da empresa: o do mesmo estabelecimento, senão o escolhido aqui, senão o único
  * hotel com quartos. Só aparece a empresas com hotel; só quem gere a empresa escolhe (a base confere-o outra vez).
- * `hoteis` só traz hotéis com quartos activos: o hotel ligado pode não estar lá (ainda ou já sem quartos).
+ * `hoteis` só traz hotéis com quartos activos: o hotel ligado pode não estar lá (ainda ou já sem quartos). A quem gere
+ * só a casa, a base manda só o hotel ligado e, quando falta escolher, `por_escolher`.
  */
 export function HotelDosQuartos({ eu }: { eu: Eu }) {
   const [estado, setEstado] = useState<Estado | null>(null);
@@ -26,7 +27,8 @@ export function HotelDosQuartos({ eu }: { eu: Eu }) {
     };
   }, []);
 
-  if (!estado || (estado.hoteis.length === 0 && !estado.ligado)) return null;
+  // Só restaurante, ou o BOSS Hotel desligado: a base devolve a lista vazia e nada ligado.
+  if (!estado || (estado.hoteis.length === 0 && !estado.ligado && !estado.por_escolher)) return null;
 
   const gere = eu.gere_empresa;
   const nome = (h: Estado["hoteis"][number]) => (h.casa && h.casa !== h.nome ? `${h.nome} (${h.casa})` : h.nome);
@@ -104,7 +106,7 @@ export function HotelDosQuartos({ eu }: { eu: Eu }) {
       {escolhaAntiga && gere && (
         <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => escolher(null)}>Tirar a escolha antiga</button>
       )}
-      {escolhe && !gere && <p className="text-sm text-muted">Só o proprietário ou um administrador da empresa escolhe o hotel.</p>}
+      {(escolhe || estado.por_escolher) && !gere && <p className="text-sm text-muted">Só o proprietário ou um administrador da empresa escolhe o hotel.</p>}
       <Erro texto={erro} />
     </div>
   );

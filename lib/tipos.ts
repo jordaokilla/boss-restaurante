@@ -348,6 +348,10 @@ export interface HotelDosQuartos {
   ligado: string | null;
   como: "mesma_casa" | "escolhido" | "unico" | null;
   escolhido: string | null;
+  /** Mais de um hotel com quartos e nenhum ligado (vem também a quem gere só a casa, que não recebe a lista). */
+  por_escolher?: boolean;
+  /** O BOSS Hotel está desligado na empresa: nada ligado e a lista vazia. */
+  hotel_desligado?: boolean;
   hoteis: { id: string; nome: string; casa: string | null; quartos: number }[];
 }
 

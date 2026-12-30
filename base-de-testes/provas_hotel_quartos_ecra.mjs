@@ -163,6 +163,21 @@ try {
     await foto(E.pagina, "5-gerente-casa-m");
     await E.ctx.close();
   }
+  // 7b. Base nova, quem gere só a casa: sem a lista dos hotéis, só «por_escolher».
+  {
+    const E = await abrir(browser, { estado: { ...est(null, null, null, []), por_escolher: true }, gere: false });
+    const t = await texto(E.pagina);
+    ok(t && t.includes("Falta quem gere a empresa escolher") && t.includes("Enquanto ninguém escolher") && t.includes("Só o proprietário")
+      && !(await E.pagina.locator('input[name="hotel-dos-quartos"]').count()), "gerente de casa, base nova: sabe que falta escolher, sem ver os hotéis", t);
+    await foto(E.pagina, "5b-gerente-casa-por-escolher-m");
+    await E.ctx.close();
+  }
+  // 7c. Base nova, BOSS Hotel desligado: nada aparece.
+  {
+    const E = await abrir(browser, { estado: { ...est(null, null, null, []), por_escolher: false, hotel_desligado: true } });
+    ok((await texto(E.pagina)) === null, "Hotel desligado: a secção não aparece");
+    await E.ctx.close();
+  }
   // 8. A base recusa a escolha: mostra a mensagem e não marca nada.
   {
     const E = await abrir(browser, { estado: POR_ESCOLHER, falhaEscolher: "Só o proprietário ou um administrador da empresa escolhe o hotel." });
