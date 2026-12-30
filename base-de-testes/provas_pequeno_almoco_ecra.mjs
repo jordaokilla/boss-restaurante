@@ -270,10 +270,16 @@ try {
     await folha(pagina).getByRole("button", { name: /Cobrar na conta do quarto/ }).waitFor();
     estado.semRede = true; // a rede cai no momento do toque (o aparelho ainda pensa que tem ligação)
     await folha(pagina).getByRole("button", { name: /Cobrar na conta do quarto/ }).click();
-    await folha(pagina).getByText(/nada foi cobrado nem autorizado/).waitFor({ timeout: 8000 });
+    await folha(pagina).getByText(/pode ter ficado registado/).waitFor({ timeout: 8000 });
     const naFila = await pagina.evaluate(() => document.body.textContent.includes("por enviar"));
-    ok(!naFila, "cobrar sem resposta: aviso «nada foi cobrado» e nada na fila");
+    ok(!naFila, "cobrar sem resposta: aviso «pode ter ficado registado» e nada na fila");
     ok(!chamadas.some((c) => c.fn === "pequeno_almoco_picar"), "e nada chegou à base");
+    // A ligação volta e a pessoa toca de novo: vai com o mesmo número do toque (a base não cobra duas vezes).
+    estado.semRede = false;
+    await folha(pagina).getByRole("button", { name: /Cobrar na conta do quarto/ }).click();
+    await folha(pagina).getByText(/na conta do quarto/).first().waitFor();
+    const env = chamadas.filter((c) => c.fn === "pequeno_almoco_picar");
+    ok(env.length === 1 && env[0].corpo.p_extra === "cobrar", "ao tocar de novo, cobra uma vez");
     await ctx.close();
   }
 } finally {

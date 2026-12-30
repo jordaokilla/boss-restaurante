@@ -645,15 +645,26 @@ registarEnviador("pa_picar", async (a) => {
  * ligação, o toque fica neste aparelho e segue quando a ligação voltar (com o mesmo número: se o primeiro envio chegou
  * e só a resposta se perdeu, não conta duas vezes).
  */
+/** O número do toque que falhou por rede: repetir o mesmo toque logo a seguir leva o mesmo número (nunca cobra duas vezes). */
+const paPorConfirmar = new Map<string, { envio: string; em: number }>();
+
 export async function picarPequenoAlmoco(o: { reserva: string; quarto: string; quantos: number; extra?: "servir" | "cobrar" | null }): Promise<{ quarto: PaQuarto | null; guardado: boolean }> {
-  const envio = uuid();
+  const chave = `${o.reserva}:${o.quantos}:${o.extra ?? ""}`;
+  const antes = paPorConfirmar.get(chave);
+  const envio = antes && Date.now() - antes.em < 10 * 60 * 1000 ? antes.envio : uuid();
   if (estaLigado()) {
     try {
-      return { quarto: await api.pequenoAlmocoPicar({ reserva: o.reserva, quantos: o.quantos, extra: o.extra ?? null, envio }), guardado: false };
+      const quarto = await api.pequenoAlmocoPicar({ reserva: o.reserva, quantos: o.quantos, extra: o.extra ?? null, envio });
+      paPorConfirmar.delete(chave);
+      return { quarto, guardado: false };
     } catch (e) {
-      if (!eFalhaDeRede(e)) throw e;
-      // Cobrar ou autorizar precisa de resposta da base: não fica na fila (ficaria «a mais», sem cobrança).
-      if (o.extra) throw new Error("A ligação falhou e nada foi cobrado nem autorizado. Veja o quarto outra vez e tente de novo.");
+      if (!eFalhaDeRede(e)) { paPorConfirmar.delete(chave); throw e; }
+      // Cobrar ou autorizar precisa de resposta da base: não fica na fila (ficaria «a mais», sem cobrança). A base pode ter
+      // gravado antes de a resposta se perder: tentar de novo leva o mesmo número e não cobra duas vezes.
+      if (o.extra) {
+        paPorConfirmar.set(chave, { envio, em: Date.now() });
+        throw new Error("A ligação falhou antes da resposta: pode ter ficado registado. Veja o quarto e, se faltar, toque de novo (não cobra duas vezes).");
+      }
     }
   }
   if (o.extra) throw new Error("Sem internet não se cobra nem se autoriza: pique «a mais», e o gerente vê-o depois.");
