@@ -116,3 +116,31 @@ insert into public.profiles values ('00000000-0000-0000-0000-00000000000c', 'Ros
 insert into restaurante.equipa values ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000000e', 'empregado', true),
   ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000000c', 'empregado', true);
 insert into restaurante.equipa_casa values ('00000000-0000-0000-0000-0000000000c1', null, '00000000-0000-0000-0000-00000000000c', true);
+
+-- Quiosque (para a chave «quiosque_sem_pagar» do fecho): só as colunas usadas; função copiada da produção (30/12/2026).
+create table restaurante.quiosque_pedidos (
+  id uuid primary key default gen_random_uuid(), company_id uuid not null, establishment_id uuid, dia date not null default current_date,
+  codigo text not null, modo text not null default 'comer', pagamento text not null, linhas jsonb not null default '[]',
+  total numeric(14,2) not null, expira_em timestamptz not null, estado text not null, pedido_id uuid, motivo text,
+  impresso_em timestamptz, criado_em timestamptz not null default now());
+create or replace function restaurante._quiosque_sem_pagar(p_emp uuid, p_casa uuid, p_ini timestamptz, p_fim timestamptz)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', q.id, 'codigo', q.codigo, 'hora', q.criado_em, 'total', q.total, 'modo', q.modo, 'dia', q.dia,
+           'como', case when q.estado = 'desistido' then 'desistiu' else 'caducou' end,
+           'impresso', q.impresso_em is not null,
+           'linhas', case when jsonb_typeof(q.linhas) = 'array' then
+                      (select jsonb_agg(jsonb_build_object('nome', l ->> 'nome',
+                                'quantidade', case when l ->> 'quantidade' ~ '^[0-9]+([.][0-9]+)?$' then (l ->> 'quantidade')::numeric end)
+                              order by ord)
+                         from jsonb_array_elements(q.linhas) with ordinality as x(l, ord)) end)
+         order by q.criado_em desc), '[]'::jsonb)
+    from (select * from restaurante.quiosque_pedidos x
+           where x.company_id = p_emp and x.establishment_id is not distinct from p_casa
+             and x.pagamento = 'balcao' and x.pedido_id is null
+             and x.criado_em >= p_ini and x.criado_em < p_fim
+             and (x.estado = 'expirado'
+                  or (x.estado = 'por_pagar_balcao' and x.expira_em < now())
+                  or (x.estado = 'desistido' and coalesce(x.motivo, '') not in ('pago_por_qr', 'qr_por_tratar')))
+           order by x.criado_em desc limit 200) q;
+$$;

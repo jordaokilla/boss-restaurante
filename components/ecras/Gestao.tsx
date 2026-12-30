@@ -884,8 +884,9 @@ function Controlo({ dados }: { dados: Awaited<ReturnType<typeof api.fechoDoDia>>
   const anul = dados.anulacoes_lista ?? [];
   const ret = dados.retiradas_lista ?? [];
   const semRede = dados.sem_rede_avisos ?? [];
+  const quiosque = dados.quiosque_sem_pagar ?? [];
   const porDecidir = dados.anulacoes_por_decidir ?? 0;
-  if (anul.length === 0 && ret.length === 0 && semRede.length === 0 && porDecidir === 0) return null;
+  if (anul.length === 0 && ret.length === 0 && semRede.length === 0 && quiosque.length === 0 && porDecidir === 0) return null;
   return (
     <section className="space-y-3" aria-label="Controlo do dia">
       <h2 className="font-display text-lg font-bold">Para conferir</h2>
@@ -924,6 +925,26 @@ function Controlo({ dados }: { dados: Awaited<ReturnType<typeof api.fechoDoDia>>
                   <span className="block text-muted">{a.por ?? "Sem nome"} · {hora(a.quando)}</span>
                 </span>
                 {a.total != null && <span className="shrink-0 font-semibold">{kz(a.total)}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {quiosque.length > 0 && (
+        <div className="card px-4 py-3">
+          <p className="text-[15px] font-semibold">Quiosque, sem pagar · {kz(quiosque.reduce((t, q) => t + Number(q.total || 0), 0))}</p>
+          <p className="text-sm text-muted">Pedidos feitos no quiosque para pagar ao balcão que nunca foram pagos. Se o talão saiu impresso, confirme que a comida não foi entregue.</p>
+          <ul className="mt-2 divide-y divide-divider">
+            {quiosque.map((q) => (
+              <li key={q.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">Pedido {q.codigo}{q.impresso ? " · talão impresso" : ""}</span>
+                  {q.linhas && q.linhas.length > 0 && (
+                    <span className="block">{q.linhas.map((l) => `${l.quantidade != null ? `${quantidade(l.quantidade)} × ` : ""}${l.nome}`).join(", ")}</span>
+                  )}
+                  <span className="block text-muted">{q.como === "desistiu" ? "O cliente desistiu" : "Caducou sem pagar"} · {hora(q.hora)}</span>
+                </span>
+                <span className="shrink-0 font-semibold">{kz(q.total)}</span>
               </li>
             ))}
           </ul>

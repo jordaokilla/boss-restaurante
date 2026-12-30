@@ -42,6 +42,10 @@ function dados(papel) {
       { tipo: "cobranca", quando: ha(130), chegou_em: ha(95), pedido: "x", onde: "Mesa 5", factura: "FR CONT/12", total: 18400, mensagem: "A conta no BOSS dava 21 600 Kz e a factura emitida sem internet tem 18 400 Kz (preços mudados ou artigos que não chegaram).", por: "João Manuel" },
       { tipo: "envio", quando: ha(135), chegou_em: ha(95), pedido: "x", onde: "Mesa 5", factura: null, total: null, mensagem: "Não entrou: Gin tónico (já não está no menu). Se foi servido, lance-o à mão.", por: "João Manuel" },
     ],
+    quiosque_sem_pagar: [
+      { id: "q1", codigo: "A17", hora: ha(70), total: 7500, modo: "comer", dia: "2026-12-30", como: "caducou", impresso: true, linhas: [{ nome: "Hambúrguer da casa", quantidade: 2 }, { nome: "Sumo natural", quantidade: 1 }] },
+      { id: "q2", codigo: "A21", hora: ha(30), total: 2500, modo: "levar", dia: "2026-12-30", como: "desistiu", impresso: false, linhas: [{ nome: "Bifana", quantidade: 1 }] },
+    ],
   };
   return { F, fecho };
 }
@@ -96,6 +100,8 @@ await foto("gerente", {}, `/mesa?p=${PEDIDO_3}`, "04-gerente-linha-pedida", asyn
 await foto("gerente", {}, "/sala", "05-gerente-sala");
 await foto("gerente", { largura: 1280 }, "/gestao?t=fecho", "06-gerente-fecho-computador");
 await foto("gerente", {}, "/gestao?t=fecho", "08-gerente-fecho-sem-internet", async (pg) => { await pg.getByText(/Sem internet, com aviso/).scrollIntoViewIfNeeded(); });
+await foto("gerente", {}, "/gestao?t=fecho", "13-gerente-fecho-quiosque-sem-pagar", async (pg) => { await pg.getByText(/Quiosque, sem pagar/).scrollIntoViewIfNeeded(); });
+await foto("gerente", { escuro: true }, "/gestao?t=fecho", "14-gerente-fecho-quiosque-escuro", async (pg) => { await pg.getByText(/Quiosque, sem pagar/).scrollIntoViewIfNeeded(); });
 await foto("gerente", { largura: 1280, escuro: true }, "/gestao?t=fecho", "07-gerente-fecho-computador-escuro");
 await foto("gerente", {}, "/gestao?t=fecho", "09-gerente-fecho-tpa-vazio", async (pg) => { await pg.getByLabel(/Total do TPA/).scrollIntoViewIfNeeded(); });
 await foto("gerente", {}, "/gestao?t=fecho", "10-gerente-fecho-tpa-diferenca", async (pg) => {
