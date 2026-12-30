@@ -18,6 +18,7 @@ import { Aparelhos, EstadoPinDaPessoa, usePinDaEquipa } from "@/components/ecras
 import { Miniatura } from "@/components/Miniatura";
 import { Diferenca, quando, ResumoFecho, valor } from "@/components/ecras/Caixa";
 import { BotaoFechoCaixa } from "@/components/BotaoFechoCaixa";
+import { HotelDosQuartos } from "@/components/ecras/HotelDosQuartos";
 import type { Caixa } from "@/lib/tipos";
 import { semPinCurto } from "@/lib/semPin";
 
@@ -611,6 +612,7 @@ function Definicoes({ eu }: { eu: Eu }) {
         {linha("Pedidos do cliente vão directos para a cozinha e o bar", "Desligado, o empregado confirma cada pedido antes. Ligue só se confiar no uso que os clientes fazem do QR.", r.pedidos_directos, "pedidos_directos")}
       </div>
       <CaixaObrigatoria eu={eu} />
+      <HotelDosQuartos eu={eu} />
       <fieldset className="card p-4">
         <legend className="field-label float-left">Largura do talão</legend>
         <div className="clear-both grid grid-cols-2 gap-2 pt-2">

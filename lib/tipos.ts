@@ -343,6 +343,13 @@ export interface Reserva {
 
 /** Um quarto do BOSS Hotel com hóspede em casa, para «pôr na conta do quarto» (só o número e o apelido). */
 export interface QuartoHospedado { reserva_id: string; quarto: string; hospede: string; saida: string }
+/** restaurante.hotel_dos_quartos: o hotel ligado (e porquê), a escolha gravada e os hotéis da empresa com quartos. */
+export interface HotelDosQuartos {
+  ligado: string | null;
+  como: "mesma_casa" | "escolhido" | "unico" | null;
+  escolhido: string | null;
+  hoteis: { id: string; nome: string; casa: string | null; quartos: number }[];
+}
 
 /** O meu PIN (restaurante.pin_estado). `motivo`: porque não pode ter PIN. */
 /** Porque é que a pessoa não pode ter PIN (restaurante._pin_porque). */
