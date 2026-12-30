@@ -23,7 +23,7 @@ import { emSessaoPin, supabase } from "./supabase";
 import { BASE_DE_TESTES } from "./config";
 import { emitirSemInternet, marcarRecusada, prepararContingencia, produtoDoArtigo, registarPeriodo, type FacturaSemInternet } from "./contingencia";
 import type { Consumo } from "./contingenciaContas";
-import type { Artigo, Eu, Pagamento, Pedido, RespostaSemRede } from "./tipos";
+import type { Artigo, Eu, Pagamento, PaQuarto, Pedido, RespostaSemRede } from "./tipos";
 
 // ------------------------------------------------------------------ aparelho e âmbito
 
@@ -159,6 +159,8 @@ export const CHAVES = {
   sala: "sala",
   menu: "menu",
   pedido: (id: string) => `pedido:${id}`,
+  pequenoAlmoco: "pequeno-almoco",
+  pequenoAlmocoLigado: "pequeno-almoco-ligado",
 };
 
 export function comCopia<T>(chave: string, ler: () => Promise<T>) {
@@ -595,4 +597,79 @@ export function ir(router: { push: (u: string) => void }, url: string) {
 
 export function euDaSessao(): Eu | null {
   return euActual;
+}
+
+// ------------------------------------------------------------------ pequeno-almoço dos hóspedes
+
+/**
+ * Se o separador «Pequeno-almoço» aparece (só em empresas com hotel e restaurante, com o pequeno-almoço ligado no
+ * hotel). Pergunta à base no máximo de 5 em 5 minutos; sem internet, fica a última resposta guardada.
+ */
+let paLigado: { ambito: string; valor: boolean; em: number } | null = null;
+export async function pequenoAlmocoLigado(eu: Eu): Promise<boolean> {
+  if (eu.papel !== "gerente" && eu.papel !== "empregado") return false;
+  const ambito = ambitoDe(eu);
+  if (paLigado?.ambito === ambito && Date.now() - paLigado.em < 5 * 60 * 1000) return paLigado.valor;
+  try {
+    const { dados, copiaEm } = await comCopia(CHAVES.pequenoAlmocoLigado, () => api.pequenoAlmocoLigado());
+    const valor = dados === true;
+    paLigado = { ambito, valor, em: copiaEm ? 0 : Date.now() };
+    return valor;
+  } catch {
+    return paLigado?.ambito === ambito ? paLigado.valor : false;
+  }
+}
+
+/** A última resposta já conhecida (para o separador não piscar ao mudar de ecrã). */
+export function pequenoAlmocoLigadoJa(eu: Eu): boolean {
+  return paLigado?.ambito === ambitoDe(eu) && paLigado.valor;
+}
+
+/** O que segue na fila quando se pica sem internet. `envio` é o número do toque (a base nunca o conta duas vezes). */
+export interface ArgsPaPicar { reserva: string; quarto: string; quantos: number; envio: string }
+
+registarEnviador("pa_picar", async (a) => {
+  const x = a as Accao<ArgsPaPicar>;
+  if (euActual?.papel !== "gerente" && euActual?.papel !== "empregado") throw new Error("A sessão terminou para o pequeno-almoço: à espera de um empregado de mesa.");
+  // Com a hora do aparelho, a base regista no dia em que foi feito e nunca recusa por já estar cheio: fica «a mais».
+  const q = await api.pequenoAlmocoPicar({ reserva: x.args.reserva, quantos: x.args.quantos, envio: x.args.envio, feitoEm: x.feita_em });
+  const limite = q.incluido ? q.pessoas : 0;
+  if (q.servidos.length > limite) {
+    return { estado: "aviso", resultado: q, mensagem: `Quarto ${q.quarto}: ${q.servidos.length} pequenos-almoços para ${limite} incluído${limite === 1 ? "" : "s"}. Ficou marcado «a mais» para o gerente ver.` };
+  }
+  return { estado: "feito", resultado: q };
+});
+
+/**
+ * Pica um quarto. Com ligação vai já à base, que recusa o que passa do incluído (a menos que venha `extra`). Sem
+ * ligação, o toque fica neste aparelho e segue quando a ligação voltar (com o mesmo número: se o primeiro envio chegou
+ * e só a resposta se perdeu, não conta duas vezes).
+ */
+/** O número do toque que falhou por rede: repetir o mesmo toque logo a seguir leva o mesmo número (nunca cobra duas vezes). */
+const paPorConfirmar = new Map<string, { envio: string; em: number }>();
+
+export async function picarPequenoAlmoco(o: { reserva: string; quarto: string; quantos: number; extra?: "servir" | "cobrar" | null }): Promise<{ quarto: PaQuarto | null; guardado: boolean }> {
+  const chave = `${o.reserva}:${o.quantos}:${o.extra ?? ""}`;
+  const antes = paPorConfirmar.get(chave);
+  const envio = antes && Date.now() - antes.em < 10 * 60 * 1000 ? antes.envio : uuid();
+  if (estaLigado()) {
+    try {
+      const quarto = await api.pequenoAlmocoPicar({ reserva: o.reserva, quantos: o.quantos, extra: o.extra ?? null, envio });
+      paPorConfirmar.delete(chave);
+      return { quarto, guardado: false };
+    } catch (e) {
+      if (!eFalhaDeRede(e)) { paPorConfirmar.delete(chave); throw e; }
+      // Cobrar ou autorizar precisa de resposta da base: não fica na fila (ficaria «a mais», sem cobrança). A base pode ter
+      // gravado antes de a resposta se perder: tentar de novo leva o mesmo número e não cobra duas vezes.
+      if (o.extra) {
+        paPorConfirmar.set(chave, { envio, em: Date.now() });
+        throw new Error("A ligação falhou antes da resposta: pode ter ficado registado. Veja o quarto e, se faltar, toque de novo (não cobra duas vezes).");
+      }
+    }
+  }
+  if (o.extra) throw new Error("Sem internet não se cobra nem se autoriza: pique «a mais», e o gerente vê-o depois.");
+  const quem = euActual?.nome?.split(" ")[0];
+  await enfileirar<ArgsPaPicar>("pa_picar", { reserva: o.reserva, quarto: o.quarto, quantos: o.quantos, envio },
+    `Pequeno-almoço, quarto ${o.quarto}: ${o.quantos} pessoa${o.quantos === 1 ? "" : "s"}${quem ? ` (picado por ${quem})` : ""}`);
+  return { quarto: null, guardado: true };
 }

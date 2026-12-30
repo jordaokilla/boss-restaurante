@@ -458,3 +458,50 @@ export interface ChamadaEquipa {
 
 /** `chamadas`: para a sala (por atender, e quem vai durante 2 minutos). `minhas`: as desta estação ou da caixa. */
 export interface ChamadasEquipa { agora: string; sala: boolean; pode_chamar: boolean; chamadas: ChamadaEquipa[]; minhas: ChamadaEquipa[] }
+
+/** Um pequeno-almoço picado (hotel.pa_registos): `tipo` diz se estava incluído, se foi a mais ou sem estar incluído. */
+export interface PaServido {
+  id: string;
+  tipo: "incluido" | "a_mais" | "sem_incluido";
+  cobrado: boolean;
+  em: string;
+  /** Picado sem internet: a hora em que foi feito no aparelho. */
+  feito_em: string | null;
+  /** Primeiro nome de quem picou. */
+  por: string;
+  autorizado: boolean;
+  meu: boolean;
+  pode_desfazer: boolean;
+}
+
+/** Um quarto na lista do pequeno-almoço (restaurante.pequeno_almoco). Do hóspede só vem o apelido. */
+export interface PaQuarto {
+  reserva_id: string;
+  quarto: string;
+  hospede: string | null;
+  adultos: number;
+  criancas: number;
+  pessoas: number;
+  incluido: boolean;
+  sai_hoje: boolean;
+  chegou_hoje: boolean;
+  ja_saiu: boolean;
+  servidos: PaServido[];
+  repetido?: boolean;
+}
+
+export type PequenoAlmoco =
+  | { ligado: false }
+  | {
+      ligado: true;
+      dia: string;
+      hotel: string;
+      inicio: string;
+      fim: string;
+      no_horario: boolean;
+      gerente: boolean;
+      /** O hotel cobra a pessoa a mais na conta do quarto (e tem o produto escolhido). */
+      cobrar: boolean;
+      preco: number | null;
+      quartos: PaQuarto[];
+    };

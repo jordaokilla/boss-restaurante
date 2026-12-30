@@ -1,7 +1,7 @@
 "use client";
 import { emSessaoPin, supabase, supabaseConta, supabasePublico } from "./supabase";
 import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
-import type { AnulacaoDoDia, AvisoSemRede, QuiosqueSemPagar, TotalTpa, AnulacaoPedida, ChamadaEquipa, ChamadasEquipa, Caixa, RelatorioCaixa, RetiradaDoDia, Casa, ContaDeHoje, FilaDaCaixa, PessoaDaCaixa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, HotelDosQuartos, RespostaSemRede, Sala, Talao } from "./tipos";
+import type { AnulacaoDoDia, AvisoSemRede, QuiosqueSemPagar, TotalTpa, AnulacaoPedida, ChamadaEquipa, ChamadasEquipa, Caixa, RelatorioCaixa, RetiradaDoDia, Casa, ContaDeHoje, FilaDaCaixa, PessoaDaCaixa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, PaQuarto, Pedido, PequenoAlmoco, QuartoHospedado, HotelDosQuartos, RespostaSemRede, Sala, Talao } from "./tipos";
 
 export const SEM_LIGACAO = "Sem ligação ao servidor. Verifique a internet e tente de novo.";
 
@@ -205,6 +205,13 @@ export const api = {
   hotelDosQuartos: () => rpc<HotelDosQuartos>("hotel_dos_quartos"),
   escolherHotelDosQuartos: (hotel: string | null) => rpc<HotelDosQuartos>("hotel_dos_quartos_escolher", { p_hotel: hotel }),
   contaQuartoDe: (pedido: string) => rpc<{ quarto: string; hospede: string; total: number; criado_em: string } | null>("conta_quarto_de", { p_pedido: pedido }),
+  // Pequeno-almoço dos hóspedes (empresas com hotel e restaurante; a base decide e recusa o resto).
+  pequenoAlmocoLigado: () => rpc<boolean>("pequeno_almoco_ligado"),
+  pequenoAlmoco: () => rpc<PequenoAlmoco>("pequeno_almoco"),
+  /** `envio`: número único do toque (a base nunca o conta duas vezes). `feitoEm` só para toques feitos sem internet. */
+  pequenoAlmocoPicar: (o: { reserva: string; quantos: number; extra?: "servir" | "cobrar" | null; envio: string; feitoEm?: string | null }) =>
+    rpc<PaQuarto>("pequeno_almoco_picar", { p_reserva: o.reserva, p_quantos: o.quantos, p_extra: o.extra ?? null, p_envio: o.envio, p_feito_em: o.feitoEm ?? null }),
+  pequenoAlmocoDesfazer: (registo: string, motivo?: string | null) => rpc<PaQuarto>("pequeno_almoco_desfazer", { p_registo: registo, p_motivo: motivo ?? null }),
 };
 
 /**

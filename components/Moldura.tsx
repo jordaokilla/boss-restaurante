@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { KeyRound, LayoutGrid, LogOut, Users } from "lucide-react";
 import { BotaoTema } from "@/components/Tema";
 import { BASE_DE_TESTES, PAINEL_DO_BOSS, PLANOS_DO_BOSS } from "@/lib/config";
@@ -10,6 +10,7 @@ import { nomeDoPapel, PAPEL } from "@/lib/formato";
 import { useSessao } from "@/lib/sessao";
 import { podeMudarDeCasa, precisaEscolherCasa, semEstabelecimento } from "@/lib/casas";
 import type { Eu, Papel } from "@/lib/tipos";
+import { pequenoAlmocoLigado, pequenoAlmocoLigadoJa } from "@/lib/semRede";
 import { BotaoCasa, ListaDeCasas } from "./EscolherCasa";
 import { FaixaSemRede } from "./FaixaSemRede";
 import { FilaDaCaixa } from "./FilaDaCaixa";
@@ -60,11 +61,19 @@ function Navegacao({ eu }: { eu: Eu }) {
   const caminho = usePathname();
   const estacaoActual = useSearchParams().get("id");
   const sala = eu.papel === "gerente" || eu.papel === "empregado";
+  // Pequeno-almoço dos hóspedes: só aparece em empresas com hotel e restaurante, com o pequeno-almoço ligado no hotel.
+  const [pa, setPa] = useState(() => pequenoAlmocoLigadoJa(eu));
+  useEffect(() => {
+    let vivo = true;
+    void pequenoAlmocoLigado(eu).then((v) => { if (vivo) setPa(v); });
+    return () => { vivo = false; };
+  }, [eu]);
   const itens: { href: string; nome: string; activo: boolean }[] = [];
   if (sala) itens.push({ href: "/sala", nome: "Sala", activo: caminho === "/sala" || caminho === "/mesa" || caminho === "/conta" });
   for (const e of eu.estacoes) {
     if (sala || eu.papel === e.tipo) itens.push({ href: `/estacao?id=${e.id}`, nome: e.nome, activo: caminho === "/estacao" && estacaoActual === e.id });
   }
+  if (sala && pa) itens.push({ href: "/pequeno-almoco", nome: "Pequeno-almoço", activo: caminho === "/pequeno-almoco" });
   if (sala) itens.push({ href: "/reservas", nome: "Reservas", activo: caminho === "/reservas" });
   if (sala) itens.push({ href: "/caixa", nome: "Caixa", activo: caminho === "/caixa" });
   if (eu.papel === "gerente" || (eu.papel === "empregado" && eu.caixa)) itens.push({ href: "/vendas", nome: "Vendas de hoje", activo: caminho === "/vendas" });
