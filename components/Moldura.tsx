@@ -13,6 +13,7 @@ import type { Eu, Papel } from "@/lib/tipos";
 import { BotaoCasa, ListaDeCasas } from "./EscolherCasa";
 import { FaixaSemRede } from "./FaixaSemRede";
 import { FilaDaCaixa } from "./FilaDaCaixa";
+import { ChamarDaCaixa } from "./ChamarEmpregado";
 import { SomDosAvisos } from "./SomDosAvisos";
 
 export function Carregar({ texto = "A carregar…" }: { texto?: string }) {
@@ -36,6 +37,13 @@ export function Aviso({ titulo, texto, children }: { titulo: string; texto: stri
  * não do último que ficou aberto; só um aparelho acabado de abrir (por exemplo, por uma notificação) guarda a mesa.
  */
 let jaEntrouNestaJanela = false;
+
+/** Na caixa e nas vendas de hoje, quem tem a caixa chama alguém da sala. */
+function NaCaixa({ companyId }: { companyId: string }) {
+  const caminho = usePathname();
+  if (caminho !== "/caixa" && caminho !== "/vendas") return null;
+  return <ChamarDaCaixa companyId={companyId} />;
+}
 
 /** Primeiro ecrã de cada pessoa, conforme o papel. */
 export function inicioDe(eu: Eu): string {
@@ -229,6 +237,8 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
       <SomDosAvisos eu={eu} comPin={comPin} />
       {/* O computador da caixa recebe os pedidos «Imprimir na caixa» dos tablets sem impressora. */}
       {(eu.papel === "gerente" || (eu.papel === "empregado" && eu.caixa)) && <FilaDaCaixa eu={eu} />}
+      {/* A cozinha, o bar e a caixa chamam o empregado de sala: o aviso aparece na faixa da sala (SomDosAvisos). */}
+      {(eu.papel === "gerente" || (eu.papel === "empregado" && eu.caixa)) && <NaCaixa companyId={eu.company_id} />}
       {eu.modulo === "suspenso" && (
         <div className="border-b border-line bg-danger-soft print:hidden" role="status">
           <p className="container-x py-2.5 text-sm font-medium text-danger">

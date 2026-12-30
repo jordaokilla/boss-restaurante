@@ -16,6 +16,7 @@ import {
 import { ha } from "@/lib/formato";
 import { destravarSom, manterEcraAceso, ouvirSom, prepararSom, somLigado, tocar } from "@/lib/som";
 import type { Eu } from "@/lib/tipos";
+import { ItensDaEquipa, useChamadasDaSala } from "./ChamadasDaEquipa";
 
 /** Fora do ecrã da sala (numa mesa, na caixa, nas reservas…), quem é da sala continua a ouvir os avisos das mesas. */
 function VigiaDaSala({ eu }: { eu: Eu }) {
@@ -41,9 +42,12 @@ function VigiaDaSala({ eu }: { eu: Eu }) {
 /**
  * «A mesa 4 pediu a conta · Abrir»: em todos os ecrãs da sala, as mesas que chamaram ou pediram a conta e que
  * ninguém abriu ainda neste aparelho. Toca outra vez de 20 em 20 segundos (até 3 minutos) enquanto ninguém abrir.
- * Abrir a mesa (por aqui, pela sala ou pela notificação) tira-a da faixa.
+ * Abrir a mesa (por aqui, pela sala ou pela notificação) tira-a da faixa. Por baixo, na mesma faixa, as chamadas da
+ * cozinha, do bar e da caixa (components/ChamadasDaEquipa.tsx).
  */
-function FaixaDeChamadas() {
+function FaixaDeChamadas({ eu }: { eu: Eu }) {
+  // Na mesma faixa: a cozinha, o bar e a caixa a chamar o empregado (com «Vou já»).
+  const equipa = useChamadasDaSala(eu);
   const chamadas = useSyncExternalStore(ouvirChamadas, chamadasPorAtender, chamadasNoServidor);
   const caminho = usePathname();
   const aberto = useSearchParams().get("p");
@@ -51,10 +55,10 @@ function FaixaDeChamadas() {
   useEffect(() => {
     if (aberto && (caminho === "/mesa" || caminho === "/conta")) chamadaAtendida(aberto);
   }, [caminho, aberto, chamadas]);
-  if (chamadas.length === 0) return null;
+  if (chamadas.length === 0 && equipa.lista.length === 0 && !equipa.erro) return null;
   return (
     <div className="border-b border-line bg-strong text-on-strong print:hidden" role="alert" aria-live="assertive">
-      <ul className="container-x">
+      <ul className="container-x" aria-label="Avisos da sala">
         {[...chamadas].reverse().map((c) => {
           const Icone = c.tipo === "conta" ? Receipt : BellRing;
           return (
@@ -79,6 +83,7 @@ function FaixaDeChamadas() {
             </li>
           );
         })}
+        <ItensDaEquipa estado={equipa} />
       </ul>
     </div>
   );
@@ -101,7 +106,7 @@ export function SomDosAvisos({ eu, comPin }: { eu: Eu; comPin: boolean }) {
   return (
     <>
       {sala && caminho !== "/sala" && <VigiaDaSala eu={eu} />}
-      {sala && <FaixaDeChamadas />}
+      {sala && <FaixaDeChamadas eu={eu} />}
       {!ligado && (
         <div className="border-b border-line bg-danger-soft print:hidden" role="alert">
           <div className="container-x flex items-center gap-3 py-2.5">
