@@ -208,4 +208,21 @@ select pg_temp.como('caixa');
 select restaurante.consulta_registar('00000000-0000-0000-0000-000000000105');
 select pg_temp.falha($$select restaurante.alterar_linha('00000000-0000-0000-0000-000000001011', 0)$$, 'peça ao gerente');
 
+-- 22. Pedidos do quiosque «pagar ao balcão» que nunca foram pagos aparecem no fecho; os pagos e os ainda válidos não.
+select pg_temp.como('gerente');
+select pg_temp.ok(restaurante._fecho('00000000-0000-0000-0000-0000000000c1', null, current_date) -> 'quiosque_sem_pagar' = '[]'::jsonb, '22. sem quiosque, a lista vem vazia');
+insert into restaurante.quiosque_pedidos (company_id, codigo, pagamento, linhas, total, expira_em, estado, pedido_id, motivo, impresso_em) values
+  ('00000000-0000-0000-0000-0000000000c1', 'A01', 'balcao', '[{"nome":"Hambúrguer","quantidade":2}]', 5000, now() - interval '5 minutes', 'expirado', null, null, now()),
+  ('00000000-0000-0000-0000-0000000000c1', 'A02', 'balcao', '[]', 1500, now() - interval '5 minutes', 'desistido', null, null, null),
+  ('00000000-0000-0000-0000-0000000000c1', 'A03', 'balcao', '[]', 2000, now() + interval '10 minutes', 'por_pagar_balcao', null, null, null),
+  ('00000000-0000-0000-0000-0000000000c1', 'A04', 'balcao', '[]', 2500, now() - interval '5 minutes', 'pago', '00000000-0000-0000-0000-000000000105', null, null),
+  ('00000000-0000-0000-0000-0000000000c1', 'A05', 'qr', '[]', 3000, now() - interval '5 minutes', 'expirado', null, null, null),
+  ('00000000-0000-0000-0000-0000000000c1', 'A06', 'balcao', '[]', 900, now() - interval '5 minutes', 'desistido', null, 'pago_por_qr', null);
+select pg_temp.ok(jsonb_array_length(restaurante._fecho('00000000-0000-0000-0000-0000000000c1', null, current_date) -> 'quiosque_sem_pagar') = 2, '22. só os 2 não pagos ao balcão');
+select pg_temp.ok((select (x ->> 'impresso')::boolean and x ->> 'como' = 'caducou' and (x -> 'linhas' -> 0 ->> 'quantidade')::numeric = 2
+                     from jsonb_array_elements(restaurante._fecho('00000000-0000-0000-0000-0000000000c1', null, current_date) -> 'quiosque_sem_pagar') x
+                    where x ->> 'codigo' = 'A01'), '22. com talão impresso, caducado e os artigos');
+select pg_temp.ok((restaurante._fecho('00000000-0000-0000-0000-0000000000c1', null, current_date) ->> 'retiradas') is not null
+                  and restaurante._fecho('00000000-0000-0000-0000-0000000000c1', null, current_date) ? 'sem_rede_avisos', '22. as chaves anteriores continuam');
+
 \echo 'Todas as provas passaram.'
