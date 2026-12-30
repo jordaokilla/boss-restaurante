@@ -110,6 +110,12 @@ export interface AvisoSemRede {
   factura: string | null; total: number | null; mensagem: string; por: string | null;
 }
 
+/** Pedido do quiosque para pagar ao balcão que caducou ou de que o cliente desistiu, sem nunca chegar a uma conta (fecho do dia). */
+export interface QuiosqueSemPagar {
+  id: string; codigo: string; hora: string; total: number; modo: string; dia: string;
+  como: "desistiu" | "caducou"; impresso: boolean; linhas: { nome: string; quantidade: number | null }[] | null;
+}
+
 /** O total que o terminal Multicaixa (TPA) deu no fim do dia, escrito pelo gerente no fecho (opcional). */
 export interface TotalTpa { total: number; por: string | null; em: string }
 
