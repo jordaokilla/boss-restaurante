@@ -7,13 +7,13 @@ import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { fixtures, ESTACOES, PEDIDO_3 } from "./sem-rede/dados.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
-const BASE = "http://localhost:3100", SB = "https://zryznrmlesjlgufqykye.supabase.co";
+const BASE = process.env.BASE ?? "http://localhost:3100", SB = process.env.SB ?? "https://zryznrmlesjlgufqykye.supabase.co";
 const PASTA = process.argv[2] ?? "/tmp/provas-restaurante-conjuntas";
 mkdirSync(PASTA, { recursive: true });
 let passou = 0, falhou = 0;
 const ok = (c, nome, extra = "") => { c ? passou++ : falhou++; console.log(`${c ? "✓" : "✗"} ${nome}${c ? "" : "  → " + extra}`); };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-const jwt = (sub) => `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", exp: 4102444800, aud: "authenticated" })}.x`;
+const jwt = (sub) => `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub, role: "authenticated", exp: 4102444800, aud: "authenticated" })}.${Buffer.alloc(32, 7).toString("base64url")}`;
 const [COZ, BAR] = ESTACOES.map((e) => e.id);
 const NOVO = "55555555-0000-4000-8000-000000000001"; // o pedido que nasce ao abrir a mesa 1
 const MESA_1 = "44444444-0000-4000-8000-000000000001";
@@ -39,7 +39,7 @@ async function abrir(browser, quem, { migracao = true } = {}) {
     id: "e1", origem: "bar", origem_nome: "Bar", estacao_id: BAR, motivo: "Bebidas prontas", pedido: null, para_mim: false, para_todos: true,
     para_nome: null, por: "Bia", minha: false, chamado_em: ha(0.1), tocado_em: ha(0.1), vou: null,
   };
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: "pt-AO", timezoneId: "Africa/Luanda" });
+  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: "pt-AO", timezoneId: "Africa/Luanda" });
   const user = { id: F.eu.user_id, aud: "authenticated", role: "authenticated", email: `${quem}@rest.teste`, app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
   const sessao = { access_token: jwt(user.id), refresh_token: "r", token_type: "bearer", expires_in: 3600 * 24 * 365, expires_at: 4102444800, user };
   await ctx.addInitScript((s) => localStorage.setItem("boss-restaurante", s), JSON.stringify(sessao));
