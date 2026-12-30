@@ -31,7 +31,7 @@ function quartos(gerente = false) {
   ];
 }
 
-async function abrir(browser, { papel = "empregado", caminho = "/pequeno-almoco", escuro = false, largura = 390, ligado = true, cobrar = false, noHorario = true }) {
+async function abrir(browser, { papel = "empregado", caminho = "/pequeno-almoco", escuro = false, largura = 390, ligado = true, cobrar = false, noHorario = true, inicio = "06:30", fim = "10:30" }) {
   const F = fixtures(papel === "cozinha" ? "cozinha" : "empregado");
   F.eu.papel = papel;
   const gerente = papel === "gerente";
@@ -41,7 +41,7 @@ async function abrir(browser, { papel = "empregado", caminho = "/pequeno-almoco"
   const user = { id: F.eu.user_id, aud: "authenticated", role: "authenticated", email: "x@rest.teste", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
   const sessao = { access_token: jwt(user.id), refresh_token: "r", token_type: "bearer", expires_in: 3600 * 24 * 365, expires_at: 4102444800, user };
   await ctx.addInitScript((s) => localStorage.setItem("boss-restaurante", s), JSON.stringify(sessao));
-  const lista = () => ({ ligado: true, dia: "2026-12-30", hotel: "Hotel Kianda", inicio: "06:30", fim: "10:30", no_horario: noHorario, gerente, cobrar, preco: cobrar ? 8550 : null, quartos: estado.quartos });
+  const lista = () => ({ ligado: true, dia: "2026-12-30", hotel: "Hotel Kianda", inicio, fim, no_horario: noHorario, gerente, cobrar, preco: cobrar ? 8550 : null, quartos: estado.quartos });
   await ctx.route(`${SB}/**`, async (route) => {
     const url = new URL(route.request().url());
     if (estado.semRede) return route.abort("internetdisconnected");
@@ -226,7 +226,7 @@ try {
 
   // 6. Sem internet: a lista vem da cópia, o toque fica no aparelho e segue depois com o mesmo número e a hora do aparelho.
   {
-    const { ctx, pagina, chamadas, offline, estado } = await abrir(browser, {});
+    const { ctx, pagina, chamadas, offline, estado } = await abrir(browser, { inicio: "00:00", fim: "23:59" });
     await cartao(pagina, "102").waitFor();
     await pagina.waitForTimeout(500); // a cópia grava-se
     await offline(true);
@@ -249,6 +249,31 @@ try {
     const env = chamadas.filter((x) => x.fn === "pequeno_almoco_picar").at(-1);
     ok(env && env.corpo.p_reserva === R(102) && env.corpo.p_feito_em && /^[0-9a-f-]{36}$/.test(env.corpo.p_envio), "ligação de volta: segue com o número do toque e a hora do aparelho", JSON.stringify(env?.corpo));
     ok(estado.quartos.find((q) => q.quarto === "102").servidos.length === 1, "a base ficou com 1 pequeno-almoço no 102");
+    await ctx.close();
+  }
+  // 7. Sem internet, o horário vê-se pela hora do aparelho (a lista guardada pode ser de antes do início).
+  {
+    const { ctx, pagina, offline } = await abrir(browser, { noHorario: false, inicio: "00:00", fim: "23:59" });
+    await pagina.getByText("Só o gerente pica fora do horário.").first().waitFor();
+    await pagina.waitForTimeout(500);
+    await offline(true);
+    await pagina.reload();
+    await pagina.getByText(/Sem internet: lista das/).waitFor({ timeout: 15000 });
+    await cartao(pagina, "101").click();
+    ok(await folha(pagina).getByRole("button", { name: "Picar 1 pessoa" }).count() === 1, "sem internet: dentro do horário pela hora do aparelho, pica");
+    await ctx.close();
+  }
+  // 8. Cobrar com a ligação a falhar: nada fica na fila e a pessoa sabe que não cobrou.
+  {
+    const { ctx, pagina, estado, chamadas } = await abrir(browser, { cobrar: true });
+    await cartao(pagina, "104").click();
+    await folha(pagina).getByRole("button", { name: /Cobrar na conta do quarto/ }).waitFor();
+    estado.semRede = true; // a rede cai no momento do toque (o aparelho ainda pensa que tem ligação)
+    await folha(pagina).getByRole("button", { name: /Cobrar na conta do quarto/ }).click();
+    await folha(pagina).getByText(/nada foi cobrado nem autorizado/).waitFor({ timeout: 8000 });
+    const naFila = await pagina.evaluate(() => document.body.textContent.includes("por enviar"));
+    ok(!naFila, "cobrar sem resposta: aviso «nada foi cobrado» e nada na fila");
+    ok(!chamadas.some((c) => c.fn === "pequeno_almoco_picar"), "e nada chegou à base");
     await ctx.close();
   }
 } finally {

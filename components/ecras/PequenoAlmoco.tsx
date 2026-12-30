@@ -18,6 +18,12 @@ function simples(t: string): string {
   return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+/** A hora de agora em Luanda («08:05») está entre o início e o fim? */
+function dentroDoHorario(inicio: string, fim: string): boolean {
+  const agora = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Luanda" }).format(new Date());
+  return agora >= inicio && agora <= fim;
+}
+
 /** Quantos estão incluídos neste quarto (0 se a reserva não inclui pequeno-almoço). */
 const incluidos = (q: PaQuarto) => (q.incluido ? q.pessoas : 0);
 
@@ -225,7 +231,7 @@ function FolhaQuarto({ q, lista, pendentes, ligado, onFechar, onMudou }: {
 export function PequenoAlmoco({ eu }: { eu: Eu }) {
   const ligado = useLigacao();
   const fila = useFila();
-  const [lista, setLista] = useState<Lista | null>(null);
+  const [listaBase, setLista] = useState<Lista | null>(null);
   const [copiaEm, setCopiaEm] = useState<number | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [procura, setProcura] = useState("");
@@ -261,7 +267,7 @@ export function PequenoAlmoco({ eu }: { eu: Eu }) {
     return m;
   }, [porEnviarAgora]);
 
-  const quartos = useMemo(() => (lista?.ligado ? lista.quartos : []), [lista]);
+  const quartos = useMemo(() => (listaBase?.ligado ? listaBase.quartos : []), [listaBase]);
   const esperados = quartos.reduce((s, q) => s + incluidos(q), 0);
   const servidos = quartos.reduce((s, q) => s + Math.min(incluidos(q), q.servidos.length + (pendentes.get(q.reserva_id) ?? 0)), 0);
   const aMais = quartos.reduce((s, q) => s + Math.max(0, q.servidos.length + (pendentes.get(q.reserva_id) ?? 0) - incluidos(q)), 0);
@@ -282,6 +288,8 @@ export function PequenoAlmoco({ eu }: { eu: Eu }) {
     else carregar();
   };
 
+  // Sem internet, a lista guardada pode ser de antes do início: o horário vê-se pela hora deste aparelho.
+  const lista = copiaEm && listaBase?.ligado ? { ...listaBase, no_horario: dentroDoHorario(listaBase.inicio, listaBase.fim) } : listaBase;
   if (!lista) return erro ? <Aviso titulo="Não foi possível carregar" texto={erro}><button type="button" className="btn btn-primary" onClick={carregar}>Tentar de novo</button></Aviso> : <Carregar />;
   if (!lista.ligado) {
     return <Aviso titulo="Pequeno-almoço desligado" texto="O pequeno-almoço dos hóspedes não está ligado para este restaurante. Liga-se no BOSS Hotel, em Gestão › Pequeno-almoço." />;

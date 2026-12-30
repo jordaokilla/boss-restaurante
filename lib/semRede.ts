@@ -652,9 +652,13 @@ export async function picarPequenoAlmoco(o: { reserva: string; quarto: string; q
       return { quarto: await api.pequenoAlmocoPicar({ reserva: o.reserva, quantos: o.quantos, extra: o.extra ?? null, envio }), guardado: false };
     } catch (e) {
       if (!eFalhaDeRede(e)) throw e;
+      // Cobrar ou autorizar precisa de resposta da base: não fica na fila (ficaria «a mais», sem cobrança).
+      if (o.extra) throw new Error("A ligação falhou e nada foi cobrado nem autorizado. Veja o quarto outra vez e tente de novo.");
     }
   }
+  if (o.extra) throw new Error("Sem internet não se cobra nem se autoriza: pique «a mais», e o gerente vê-o depois.");
+  const quem = euActual?.nome?.split(" ")[0];
   await enfileirar<ArgsPaPicar>("pa_picar", { reserva: o.reserva, quarto: o.quarto, quantos: o.quantos, envio },
-    `Pequeno-almoço, quarto ${o.quarto}: ${o.quantos} pessoa${o.quantos === 1 ? "" : "s"}`);
+    `Pequeno-almoço, quarto ${o.quarto}: ${o.quantos} pessoa${o.quantos === 1 ? "" : "s"}${quem ? ` (picado por ${quem})` : ""}`);
   return { quarto: null, guardado: true };
 }
