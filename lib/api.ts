@@ -1,7 +1,7 @@
 "use client";
 import { emSessaoPin, supabase, supabaseConta, supabasePublico } from "./supabase";
 import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
-import type { AnulacaoDoDia, AvisoSemRede, TotalTpa, AnulacaoPedida, Caixa, RelatorioCaixa, RetiradaDoDia, Casa, ContaDeHoje, FilaDaCaixa, PessoaDaCaixa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
+import type { AnulacaoDoDia, AvisoSemRede, TotalTpa, AnulacaoPedida, ChamadaEquipa, ChamadasEquipa, Caixa, RelatorioCaixa, RetiradaDoDia, Casa, ContaDeHoje, FilaDaCaixa, PessoaDaCaixa, EstadoDoMeuPin, PorqueSemPin, ListaDeTerminais, Categoria, EstadoCaixa, Reserva, Conta, EntradaPublica, Escolha, EstadoPublico, Eu, Factura, Forma, MenuPublico, Pagamento, Pedido, QuartoHospedado, RespostaSemRede, Sala, Talao } from "./tipos";
 
 export const SEM_LIGACAO = "Sem ligação ao servidor. Verifique a internet e tente de novo.";
 
@@ -194,6 +194,13 @@ export const api = {
       p_envio: a.envio, p_local: a.local, p_pedido: a.pedido, p_mesa: a.mesa, p_pessoas: a.pessoas, p_linhas: a.linhas,
       p_feita_em: a.feitaEm, p_aparelho: a.aparelho,
     }),
+  /** A cozinha, o bar ou a caixa chamam o empregado de sala (com pedido: quem abriu a mesa ou o balcão). */
+  chamarEmpregado: (pedido: string | null, motivo: string | null, estacao?: string | null) =>
+    rpc<ChamadaEquipa>("chamar_empregado", { p_pedido: pedido, p_motivo: motivo, p_estacao: estacao ?? null }),
+  chamadasEquipa: (estacao?: string | null) => rpc<ChamadasEquipa>("chamadas_equipa", { p_estacao: estacao ?? null }),
+  /** «Vou já»: a chamada sai da sala e quem chamou vê quem vem. */
+  chamadaVou: (id: string) => rpc<ChamadaEquipa>("chamada_vou", { p_id: id }),
+  chamadaCancelar: (id: string) => rpc<void>("chamada_cancelar", { p_id: id }),
   contaQuartoDe: (pedido: string) => rpc<{ quarto: string; hospede: string; total: number; criado_em: string } | null>("conta_quarto_de", { p_pedido: pedido }),
 };
 

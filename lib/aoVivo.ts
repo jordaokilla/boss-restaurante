@@ -3,6 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
 
 /**
+ * Cada chamada de useAoVivo tem o seu próprio canal. Com o mesmo nome, o supabase-js devolve o canal
+ * já subscrito por outro ecrã (ex.: a vigia do som e a Mesa ao mesmo tempo) e o .on() rebenta
+ * («cannot add postgres_changes callbacks ... after subscribe()»), deixando a página em branco.
+ */
+let numeroDoCanal = 0;
+
+/**
  * Chama `actualizar` sempre que algo muda nos pedidos da empresa (actualizações ao vivo da base),
  * quando o ecrã volta a ficar visível e, por segurança, de 20 em 20 segundos.
  */
@@ -22,8 +29,9 @@ export function useAoVivo(companyId: string | null | undefined, actualizar: () =
         ref.current();
       }, 250);
     };
+    numeroDoCanal += 1;
     const canal = supabase()
-      .channel(`restaurante-${companyId}`)
+      .channel(`restaurante-${companyId}-${numeroDoCanal}`)
       .on("postgres_changes", { event: "*", schema: "restaurante", table: "pedido_linhas", filter: `company_id=eq.${companyId}` }, pedir)
       .on("postgres_changes", { event: "*", schema: "restaurante", table: "pedidos", filter: `company_id=eq.${companyId}` }, pedir)
       .subscribe();

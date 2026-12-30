@@ -50,7 +50,7 @@ export function FilaDaCaixa({ eu }: { eu: Eu }) {
     };
     const primeira = setTimeout(() => void carregar(), 0);
     const canal = supabase()
-      .channel(`fila-caixa-${eu.company_id}`)
+      .channel(`fila-caixa-${eu.company_id}-${Date.now()}-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "INSERT", schema: "restaurante", table: "sinais", filter: `company_id=eq.${eu.company_id}` }, pedir)
       .subscribe();
     const relogio = setInterval(() => document.visibilityState === "visible" && void carregar(), 15000);

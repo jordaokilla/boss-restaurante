@@ -7,12 +7,14 @@ import { ha, minutos, nomeDoPedido, quantidade } from "@/lib/formato";
 import type { Eu, Talao } from "@/lib/tipos";
 import { Carregar, Moldura, inicioDe } from "@/components/Moldura";
 import { tocar } from "@/lib/som";
+import { useChamadas } from "@/lib/chamadas";
+import { ChamadasFeitasAqui, ChamarDoPedido, ChamarEmpregado } from "@/components/ChamarEmpregado";
 
 const ATRASO_MIN = 15;
 /** Um artigo pronto que espera mais do que isto pelo empregado fica em destaque (antes saía do ecrã ao fim de 30 minutos). */
 const PRONTO_ESPERA_MIN = 30;
 
-function Cartao({ t, agora, podeMexer, ocupado, onAvancar }: { t: Talao; agora: number; podeMexer: boolean; ocupado: boolean; onAvancar: (estado: "a_preparar" | "pronto") => void }) {
+function Cartao({ t, agora, podeMexer, ocupado, onAvancar, chamar }: { t: Talao; agora: number; podeMexer: boolean; ocupado: boolean; onAvancar: (estado: "a_preparar" | "pronto" | "servido") => void; chamar?: React.ReactNode }) {
   if (t.estado === "anulado") {
     return (
       <article className="rounded-2xl border-2 border-danger bg-danger-soft p-4" role="alert">
@@ -58,12 +60,20 @@ function Cartao({ t, agora, podeMexer, ocupado, onAvancar }: { t: Talao; agora: 
           ),
         )}
       </ul>
-      {t.estado === "pronto" ? (
-        esquecido ? (
-          <p className="mt-3 rounded-lg bg-surface px-3 py-2 text-center text-sm font-bold text-danger">À espera do empregado há {ha(t.pronto_em, agora)}. Avise a sala.</p>
-        ) : (
-          <p className="mt-3 rounded-lg bg-success-soft px-3 py-2 text-center text-sm font-bold text-success">À espera do empregado</p>
-        )
+      {t.estado === "pronto" && t.pago && podeMexer ? (
+        // Pago ao balcão: o cliente espera aqui e é a estação que lhe entrega.
+        <button type="button" disabled={ocupado} onClick={() => onAvancar("servido")} className="btn btn-primary mt-3 w-full">
+          Pago · marcar como entregue
+        </button>
+      ) : t.estado === "pronto" ? (
+        <>
+          {esquecido ? (
+            <p className="mt-3 rounded-lg bg-surface px-3 py-2 text-center text-sm font-bold text-danger">À espera do empregado há {ha(t.pronto_em, agora)}. Chame a sala.</p>
+          ) : (
+            !chamar && <p className="mt-3 rounded-lg bg-success-soft px-3 py-2 text-center text-sm font-bold text-success">À espera do empregado</p>
+          )}
+          {chamar}
+        </>
       ) : podeMexer ? (
         <button
           type="button"
@@ -94,6 +104,8 @@ export function Estacao({ eu }: { eu: Eu }) {
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const conhecidos = useRef<Set<string> | null>(null);
+  // Chamar o empregado de sala daqui (geral ou de um pedido pronto) e ver quem vem.
+  const chamadas = useChamadas(minha ? eu.company_id : null, id);
   const anulacoes = useRef<Set<string> | null>(null);
 
   const carregar = useCallback(async () => {
@@ -133,10 +145,12 @@ export function Estacao({ eu }: { eu: Eu }) {
   const emEspera = (fila ?? []).filter((t) => t.estado === "enviado" || t.estado === "a_preparar").length;
   const anulados = (fila ?? []).filter((t) => t.estado === "anulado");
 
-  async function avancar(t: Talao, estado: "a_preparar" | "pronto") {
+  async function avancar(t: Talao, estado: "a_preparar" | "pronto" | "servido") {
     setOcupado(true);
     try {
-      await api.avancar(t.linhas.filter((l) => l.estado !== "pronto" && l.estado !== "anulado").map((l) => l.id), estado);
+      // Entregar leva só o que está pronto; começar e marcar pronto levam o que ainda não está.
+      const linhas = estado === "servido" ? t.linhas.filter((l) => l.estado === "pronto") : t.linhas.filter((l) => l.estado !== "pronto" && l.estado !== "anulado");
+      await api.avancar(linhas.map((l) => l.id), estado);
       await carregar();
     } catch (err) {
       setErro(mensagem(err));
@@ -152,8 +166,12 @@ export function Estacao({ eu }: { eu: Eu }) {
           <h1 className="h-title">{estacao.nome}</h1>
           <p className="text-sm text-muted">Pedidos por ordem de chegada</p>
         </div>
-        <span className="pill text-sm">{emEspera === 0 ? "Nada em espera" : emEspera === 1 ? "1 em espera" : `${emEspera} em espera`}</span>
+        <span className="flex flex-wrap items-center justify-end gap-2">
+          <span className="pill text-sm">{emEspera === 0 ? "Nada em espera" : emEspera === 1 ? "1 em espera" : `${emEspera} em espera`}</span>
+          {podeMexer && <ChamarEmpregado estacao={estacao} chamadas={chamadas} />}
+        </span>
       </div>
+      {podeMexer && <ChamadasFeitasAqui chamadas={chamadas} />}
       {erro && <p className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger" role="alert">{erro}</p>}
       {anulados.length > 0 && (
         <section aria-label="Anulados" className="grid gap-3 md:grid-cols-3">
@@ -170,7 +188,18 @@ export function Estacao({ eu }: { eu: Eu }) {
               <section key={c.estado} aria-label={c.titulo} className={lista.length === 0 ? "hidden md:block" : ""}>
                 <h2 className="mb-2 text-xs font-bold tracking-wider text-muted uppercase">{c.titulo} {lista.length > 0 && `· ${lista.length}`}</h2>
                 <div className="space-y-3">
-                  {lista.map((t) => <Cartao key={t.lote} t={t} agora={agora} podeMexer={podeMexer} ocupado={ocupado} onAvancar={(e) => avancar(t, e)} />)}
+                  {lista.map((t) => (
+                    <Cartao
+                      key={t.lote}
+                      t={t}
+                      agora={agora}
+                      podeMexer={podeMexer}
+                      ocupado={ocupado}
+                      onAvancar={(e) => avancar(t, e)}
+                      // Pronto e por levar (o pago ao balcão entrega-o a própria estação): chamar quem trata da mesa.
+                      chamar={t.estado === "pronto" && !t.pago && podeMexer ? <ChamarDoPedido pedido={t.pedido_id} estacao={estacao} chamadas={chamadas} /> : undefined}
+                    />
+                  ))}
                   {lista.length === 0 && <p className="rounded-2xl border border-dashed border-line p-4 text-center text-sm text-muted">Vazio</p>}
                 </div>
               </section>

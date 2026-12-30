@@ -34,6 +34,7 @@ async function abrir(browser, papel, { escuro = false, largura = 390 } = {}) {
   const estado = { sala: F.sala };
   await ctx.route(`${SB}/**`, async (route) => {
     const url = new URL(route.request().url());
+    let args = {}; try { args = JSON.parse(route.request().postData() || "{}"); } catch {}
     const json = (d) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(d), headers: { "access-control-allow-origin": "*" } });
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (url.pathname === "/auth/v1/health") return json({ name: "GoTrue" });
@@ -45,6 +46,8 @@ async function abrir(browser, papel, { escuro = false, largura = 390 } = {}) {
       case "caixa": return json({ gere: false, aberta: null, ultima: null });
       case "fila": return json([]);
       case "reservas": return json({ reservas: [] });
+      case "conta": { const pd = F.pedidos[args.p_pedido]; return json(pd ? { pedido: pd, linhas: pd.linhas.map((l) => ({ nome: l.nome, quantidade: l.quantidade, total: l.preco * l.quantidade })), subtotal: pd.total, iva: 0, total: pd.total, por_pagar: [], facturas: [], parte: null, cliente: null, versao: "v1" } : null); }
+      case "pedido": return json(F.pedidos[args.p_pedido] ?? null);
       default: return json([]);
     }
   });
@@ -94,6 +97,35 @@ try {
   await E.mudarMesa3({});
   ok((await E.notas()) === antes, "sem nada novo, não toca");
   await E.pagina.screenshot({ path: `${PASTA}/02-sala-som-ligado-390.png` });
+
+  // A faixa «Abrir»: a mesa 3 pediu a conta e o atalho leva à conta dela; abrir tira-a da faixa.
+  const faixa = E.pagina.getByRole("alert").filter({ hasText: "Pediu a conta" });
+  ok(await faixa.isVisible() && (await faixa.innerText()).includes("Mesa 3"), "a faixa mostra «Mesa 3 · Pediu a conta»");
+  ok((await faixa.getByRole("link", { name: /Abrir a conta da Mesa 3/ }).getAttribute("href")) === `/conta?p=${PEDIDO_3}`, "«Abrir a conta» leva à conta da mesa 3");
+  await E.pagina.screenshot({ path: `${PASTA}/05-faixa-chamada-390.png` });
+  await E.pagina.emulateMedia({ colorScheme: "dark" });
+  await E.pagina.waitForTimeout(600);
+  await E.pagina.screenshot({ path: `${PASTA}/06-faixa-chamada-390-escuro.png` });
+  await E.pagina.emulateMedia({ colorScheme: "light" });
+  await E.pagina.setViewportSize({ width: 1280, height: 800 });
+  await E.pagina.waitForTimeout(600);
+  await E.pagina.screenshot({ path: `${PASTA}/07-faixa-chamada-computador.png` });
+  await E.pagina.setViewportSize({ width: 390, height: 844 });
+  // Ninguém abriu: volta a tocar ao fim de 20 segundos.
+  const r1 = await E.notas();
+  await E.pagina.waitForTimeout(21500);
+  ok((await E.notas()) - r1 >= 4, "sem ninguém abrir a mesa, volta a tocar 20 segundos depois", `${(await E.notas()) - r1} notas`);
+  await faixa.getByRole("link", { name: /Abrir a conta da Mesa 3/ }).click();
+  await E.pagina.waitForURL(/\/conta\?p=/);
+  await E.pagina.waitForTimeout(600);
+  ok(!(await E.pagina.getByText("Pediu a conta").isVisible()), "depois de abrir a conta, a faixa sai");
+  const r2 = await E.notas();
+  await E.pagina.waitForTimeout(21500);
+  ok((await E.notas()) === r2, "depois de abrir, não volta a tocar");
+  await E.pagina.goto(`${BASE}/sala`);
+  await E.pagina.getByText("Esplanada").first().waitFor();
+  await E.pagina.getByRole("button", { name: "Ligar o som" }).click();
+  await E.pagina.waitForTimeout(2500);
 
   // Fora da sala (nas reservas), a vigia continua a ouvir as mesas.
   await E.pagina.getByRole("link", { name: "Reservas" }).click();

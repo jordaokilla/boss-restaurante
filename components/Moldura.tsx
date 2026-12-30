@@ -13,6 +13,7 @@ import type { Eu, Papel } from "@/lib/tipos";
 import { BotaoCasa, ListaDeCasas } from "./EscolherCasa";
 import { FaixaSemRede } from "./FaixaSemRede";
 import { FilaDaCaixa } from "./FilaDaCaixa";
+import { ChamarDaCaixa } from "./ChamarEmpregado";
 import { SomDosAvisos } from "./SomDosAvisos";
 
 export function Carregar({ texto = "A carregar…" }: { texto?: string }) {
@@ -29,6 +30,19 @@ export function Aviso({ titulo, texto, children }: { titulo: string; texto: stri
       </div>
     </div>
   );
+}
+
+/**
+ * Alguém já entrou nesta janela. Depois de «Trocar» num aparelho com PIN, a pessoa seguinte começa do seu ecrã e
+ * não do último que ficou aberto; só um aparelho acabado de abrir (por exemplo, por uma notificação) guarda a mesa.
+ */
+let jaEntrouNestaJanela = false;
+
+/** Na caixa e nas vendas de hoje, quem tem a caixa chama alguém da sala. */
+function NaCaixa({ companyId }: { companyId: string }) {
+  const caminho = usePathname();
+  if (caminho !== "/caixa" && caminho !== "/vendas") return null;
+  return <ChamarDaCaixa companyId={companyId} />;
 }
 
 /** Primeiro ecrã de cada pessoa, conforme o papel. */
@@ -85,9 +99,18 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
   useEffect(() => {
     // Sem sessão (por exemplo, ao tocar num aviso no telemóvel): depois de entrar volta a este ecrã, e não à sala.
     // Num aparelho com entrada por PIN (partilhado), volta sempre à equipa: a pessoa seguinte começa do seu ecrã.
-    if (semSessao) router.replace(terminal ? "/entrar" : `/entrar?voltar=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    // Excepção: o aparelho acabou de abrir (ninguém tinha entrado ainda nesta janela) num aviso que abre uma mesa ou
+    // uma conta. Aí a pessoa entra com o PIN e vai logo para essa mesa.
+    if (semSessao) {
+      const aqui = window.location.pathname + window.location.search;
+      const doAviso = !jaEntrouNestaJanela && /^\/(mesa|conta)\?/.test(aqui);
+      router.replace(terminal && !doAviso ? "/entrar" : `/entrar?voltar=${encodeURIComponent(aqui)}`);
+    }
     else if (porConfigurar) router.replace("/configurar");
   }, [semSessao, porConfigurar, router, terminal]);
+  useEffect(() => {
+    if (estado.fase === "pronto") jaEntrouNestaJanela = true;
+  }, [estado.fase]);
 
   if (estado.fase === "erro") {
     return (
@@ -214,6 +237,8 @@ export function Moldura({ papeis, children }: { papeis: Papel[]; children: (eu: 
       <SomDosAvisos eu={eu} comPin={comPin} />
       {/* O computador da caixa recebe os pedidos «Imprimir na caixa» dos tablets sem impressora. */}
       {(eu.papel === "gerente" || (eu.papel === "empregado" && eu.caixa)) && <FilaDaCaixa eu={eu} />}
+      {/* A cozinha, o bar e a caixa chamam o empregado de sala: o aviso aparece na faixa da sala (SomDosAvisos). */}
+      {(eu.papel === "gerente" || (eu.papel === "empregado" && eu.caixa)) && <NaCaixa companyId={eu.company_id} />}
       {eu.modulo === "suspenso" && (
         <div className="border-b border-line bg-danger-soft print:hidden" role="status">
           <p className="container-x py-2.5 text-sm font-medium text-danger">
