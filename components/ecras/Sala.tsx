@@ -13,6 +13,7 @@ import { Carregar, Moldura } from "@/components/Moldura";
 
 function avisos(p: PedidoResumo, agora: number): string[] {
   const a: string[] = [];
+  if ((p.anulacoes_pedidas ?? 0) > 0) a.push(p.anulacoes_pedidas === 1 ? "Anulação por aprovar" : `${p.anulacoes_pedidas} anulações por aprovar`);
   if (contaEsquecida(p.aberto_em, agora)) a.push(`Aberta desde ${dia(p.aberto_em)}`);
   if (p.por_confirmar > 0) a.push("Pedido do cliente");
   if (p.chamada_em && p.estado !== "conta_pedida") a.push("Chamou");

@@ -56,5 +56,8 @@ ${pago > 0 ? `<div class="soma"><span>Já pago</span><span>${escapeHtml(kz(pago)
 /** Lê a conta do pedido na base e imprime-a neste aparelho. */
 export async function imprimirConta(pedido: string, o: { restaurante: string; empresa: string | null; largura: ReceiptWidth }): Promise<void> {
   const conta = await api.conta(pedido);
+  // Fica registado o que o cliente viu no papel: depois disto, só o gerente tira artigos desta conta. Uma base ainda
+  // sem esta função (ou uma falha momentânea) não impede a impressão.
+  await api.consultaRegistar(pedido).catch(() => {});
   await imprimirHtml(htmlDaConta({ ...o, conta }), o.largura, `Conta ${nomeDoPedido(conta.pedido)}.pdf`);
 }

@@ -7,16 +7,16 @@ import { Store } from "lucide-react";
 import { ENDERECO_PUBLICO } from "@/lib/config";
 import { api, mensagem, tabela, desligarRestaurante } from "@/lib/api";
 import { EQUIPA_NO_BOSS, ordemNaEquipa } from "@/lib/casas";
-import { FORMA, kz, PAPEL_NA_EQUIPA } from "@/lib/formato";
+import { FORMA, hora, kz, PAPEL_NA_EQUIPA, quantidade } from "@/lib/formato";
 import { useSessao } from "@/lib/sessao";
 import { useAgora } from "@/lib/aoVivo";
-import type { Estacao, Eu, Forma, PapelNaEquipa } from "@/lib/tipos";
+import type { AvisoSemRede, EstadoLinha, Estacao, Eu, Forma, PapelNaEquipa, RetiradaDoDia } from "@/lib/tipos";
 import { Carregar, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { Erro, Interruptor } from "@/components/Interruptor";
 import { Aparelhos, EstadoPinDaPessoa, usePinDaEquipa } from "@/components/ecras/GestaoPin";
 import { Miniatura } from "@/components/Miniatura";
-import { Diferenca, quando, ResumoFecho } from "@/components/ecras/Caixa";
+import { Diferenca, quando, ResumoFecho, valor } from "@/components/ecras/Caixa";
 import { BotaoFechoCaixa } from "@/components/BotaoFechoCaixa";
 import type { Caixa } from "@/lib/tipos";
 import { semPinCurto } from "@/lib/semPin";
@@ -760,6 +760,74 @@ function FechosDeCaixa() {
   );
 }
 
+type DadosFecho = Awaited<ReturnType<typeof api.fechoDoDia>>;
+
+/** Conferir com o terminal: o gerente escreve o total que o TPA deu e vê a diferença para o Multicaixa registado. Opcional. */
+function TotalDoTpa({ dados, aoGuardar }: { dados: DadosFecho; aoGuardar: (d: DadosFecho) => void }) {
+  const tpa = dados.tpa ?? null;
+  const [editar, setEditar] = useState(false);
+  const [texto, setTexto] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const registado = dados.por_forma.multicaixa ?? 0;
+
+  async function guardar(total: number | null) {
+    setOcupado(true);
+    setErro(null);
+    try {
+      aoGuardar(await api.tpaGuardar(dados.dia, total));
+      setEditar(false);
+    } catch (err) {
+      setErro(mensagem(err));
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  if (tpa && !editar) {
+    const dif = Math.round((tpa.total - registado) * 100) / 100;
+    return (
+      <div className="card px-4 py-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[15px] font-semibold">Total do TPA: {kz(tpa.total)}</p>
+            <p className="text-sm text-muted">Multicaixa registado: {kz(registado)}. Escrito{tpa.por ? ` por ${tpa.por}` : ""} às {hora(tpa.em)}.</p>
+          </div>
+          <span className="shrink-0 whitespace-nowrap"><Diferenca valor={dif} /></span>
+        </div>
+        {dif !== 0 && (
+          <p className="mt-2 text-sm">{dif < 0
+            ? "O terminal recebeu menos do que se registou como Multicaixa. Confira as contas marcadas como Multicaixa: alguma pode ter sido paga em numerário."
+            : "O terminal recebeu mais do que se registou como Multicaixa. Pode haver contas pagas no TPA e registadas como numerário."}</p>
+        )}
+        <div className="mt-2 flex gap-2">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setTexto(String(tpa.total)); setEditar(true); }}>Corrigir</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={ocupado} onClick={() => guardar(null)}>Apagar</button>
+        </div>
+        <Erro texto={erro} />
+      </div>
+    );
+  }
+
+  return (
+    <form className="card space-y-2 px-4 py-3" onSubmit={(e) => {
+      e.preventDefault();
+      const v = valor(texto);
+      if (v === null) return setErro("Escreva o total do TPA em kwanzas.");
+      void guardar(v);
+    }}>
+      <label className="text-[15px] font-semibold" htmlFor="f-tpa">Total do TPA <span className="font-normal text-muted">(opcional)</span></label>
+      <p className="text-sm text-muted">No fim do dia, tire o fecho no terminal Multicaixa e escreva o total. O BOSS mostra a diferença para o que se registou como Multicaixa.</p>
+      <div className="flex gap-2">
+        <input id="f-tpa" className="field" inputMode="decimal" autoComplete="off" placeholder="248 000" value={texto} onChange={(e) => setTexto(e.target.value)} />
+        <button type="submit" className="btn btn-primary shrink-0" disabled={ocupado || !texto.trim()}>Guardar</button>
+        {editar && <button type="button" className="btn btn-ghost shrink-0" onClick={() => setEditar(false)}>Cancelar</button>}
+      </div>
+      <Erro texto={erro} />
+    </form>
+  );
+}
+
 function Fecho() {
   const [dia, setDia] = useState("");
   const [dados, setDados] = useState<Awaited<ReturnType<typeof api.fechoDoDia>> | null>(null);
@@ -799,9 +867,87 @@ function Fecho() {
           </li>
         )}
       </ul>
+      <TotalDoTpa dados={dados} aoGuardar={setDados} />
       <p className="text-sm text-muted">{dados.anulacoes === 0 ? "Sem artigos anulados neste dia." : dados.anulacoes === 1 ? "1 artigo anulado neste dia." : `${dados.anulacoes} artigos anulados neste dia.`}{dados.divididas === 1 ? " 1 conta foi dividida." : dados.divididas > 1 ? ` ${dados.divididas} contas foram divididas.` : ""}{dados.separadas === 1 ? " 1 conta teve facturas separadas." : dados.separadas > 1 ? ` ${dados.separadas} contas tiveram facturas separadas.` : ""} As facturas estão no BOSS, em Facturas.</p>
+      <Controlo dados={dados} />
       <FechosDeCaixa />
     </div>
+  );
+}
+
+const ANTES: Partial<Record<EstadoLinha, string>> = { por_enviar: "antes de enviar", enviado: "depois de enviado", a_preparar: "já em preparação", pronto: "já pronto", servido: "já servido" };
+const TIPO_SEM_REDE: Record<AvisoSemRede["tipo"], string> = { cobranca: "Factura", envio: "Pedido", envio_recusado: "Pedido recusado" };
+const COMO: Record<RetiradaDoDia["como"], string> = { tirado: "Tirado da conta", reduzido: "Quantidade reduzida", mesa_cancelada: "Mesa cancelada" };
+
+/** O que o dono deve conferir no fim do dia: o que se anulou e o que saiu da conta depois de o cliente a ver. */
+function Controlo({ dados }: { dados: Awaited<ReturnType<typeof api.fechoDoDia>> }) {
+  const anul = dados.anulacoes_lista ?? [];
+  const ret = dados.retiradas_lista ?? [];
+  const semRede = dados.sem_rede_avisos ?? [];
+  const porDecidir = dados.anulacoes_por_decidir ?? 0;
+  if (anul.length === 0 && ret.length === 0 && semRede.length === 0 && porDecidir === 0) return null;
+  return (
+    <section className="space-y-3" aria-label="Controlo do dia">
+      <h2 className="font-display text-lg font-bold">Para conferir</h2>
+      {porDecidir > 0 && (
+        <p className="rounded-xl bg-accent-soft px-4 py-3 text-sm font-medium text-accent-text" role="status">
+          {porDecidir === 1 ? "Há 1 pedido de anulação à espera de decisão." : `Há ${porDecidir} pedidos de anulação à espera de decisão.`} Abra a mesa na sala para aprovar ou recusar.
+        </p>
+      )}
+      {ret.length > 0 && (
+        <div className="card px-4 py-3">
+          <p className="text-[15px] font-semibold">Saiu da conta depois de impressa · {kz(dados.retiradas_valor ?? 0)}</p>
+          <p className="text-sm text-muted">Artigos que o cliente já tinha visto no papel e mesas canceladas com artigos. Confirme que não foram servidos.</p>
+          <ul className="mt-2 divide-y divide-divider">
+            {ret.map((r) => (
+              <li key={r.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">{quantidade(r.quantidade)} × {r.artigo} · {r.onde}</span>
+                  <span className="block text-muted">{COMO[r.como]}{r.depois_da_consulta ? " depois de a conta ser impressa" : ""} · {r.por ?? "Sem nome"} · {hora(r.quando)}</span>
+                </span>
+                <span className="shrink-0 font-semibold">{kz(r.valor)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {semRede.length > 0 && (
+        <div className="card px-4 py-3">
+          <p className="text-[15px] font-semibold">Sem internet, com aviso · {semRede.length}</p>
+          <p className="text-sm text-muted">Cobranças e pedidos feitos sem internet que não bateram com o BOSS quando a ligação voltou. Confira o valor com quem os fez.</p>
+          <ul className="mt-2 divide-y divide-divider">
+            {semRede.map((a, i) => (
+              <li key={`${a.tipo}-${a.quando}-${i}`} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">{TIPO_SEM_REDE[a.tipo]}{a.factura ? ` ${a.factura}` : ""}{a.onde ? ` · ${a.onde}` : ""}</span>
+                  <span className="block">{a.mensagem}</span>
+                  <span className="block text-muted">{a.por ?? "Sem nome"} · {hora(a.quando)}</span>
+                </span>
+                {a.total != null && <span className="shrink-0 font-semibold">{kz(a.total)}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {anul.length > 0 && (
+        <div className="card px-4 py-3">
+          <p className="text-[15px] font-semibold">Anulados · {kz(dados.anulacoes_valor ?? 0)}</p>
+          <ul className="mt-2 divide-y divide-divider">
+            {anul.map((a) => (
+              <li key={a.id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">{quantidade(a.quantidade)} × {a.artigo} · {a.onde}</span>
+                  <span className="block text-muted">
+                    {a.motivo ?? "Sem motivo"}{a.antes && ANTES[a.antes] ? ` · ${ANTES[a.antes]}` : ""} · {a.por ?? "Sem nome"}{a.aprovado_por ? `, aprovado por ${a.aprovado_por}` : ""} · {hora(a.quando)}
+                  </span>
+                </span>
+                <span className="shrink-0 font-semibold">{kz(a.valor)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }
 

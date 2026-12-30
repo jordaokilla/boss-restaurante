@@ -69,7 +69,49 @@ export interface PedidoResumo {
   telemoveis?: number;
   /** A visita recebeu demasiados códigos errados: só se entra depois de o empregado mudar o código. */
   codigo_fechado?: boolean;
+  /** Pedidos de anulação à espera do gerente. */
+  anulacoes_pedidas?: number;
+  /** Quando a conta foi impressa pela última vez antes de pagar (consulta de mesa). */
+  consulta_impressa_em?: string | null;
 }
+
+/** Um empregado pediu ao gerente para anular um artigo já enviado. */
+export interface AnulacaoPedida {
+  id: string;
+  pedido: string;
+  linha: string;
+  nome: string;
+  quantidade: number;
+  motivo: string;
+  em: string;
+  onde: string;
+  valor: number;
+  estado: EstadoLinha;
+  por: string | null;
+  /** Pedido feito por um caixa: só o gerente o decide. */
+  so_gerente?: boolean;
+}
+
+/** Um artigo anulado no dia (fecho do dia). */
+export interface AnulacaoDoDia {
+  id: string; pedido: string; onde: string; artigo: string; quantidade: number; valor: number; motivo: string | null;
+  por: string | null; aprovado_por?: string | null; antes?: EstadoLinha | null; quando: string;
+}
+
+/** Um artigo tirado da conta antes de enviar depois de a conta ser impressa, ou de uma mesa cancelada (fecho do dia). */
+export interface RetiradaDoDia {
+  id: string; pedido: string; onde: string; artigo: string; quantidade: number; valor: number;
+  como: "tirado" | "reduzido" | "mesa_cancelada"; depois_da_consulta: boolean; por: string | null; quando: string;
+}
+
+/** O que chegou sem internet com aviso (fecho do dia): uma cobrança que não bateu com a conta ou um envio de pedido. */
+export interface AvisoSemRede {
+  tipo: "cobranca" | "envio" | "envio_recusado"; quando: string; chegou_em: string; pedido: string | null; onde: string | null;
+  factura: string | null; total: number | null; mensagem: string; por: string | null;
+}
+
+/** O total que o terminal Multicaixa (TPA) deu no fim do dia, escrito pelo gerente no fecho (opcional). */
+export interface TotalTpa { total: number; por: string | null; em: string }
 
 export interface MesaSala { id: string; nome: string; lugares: number; pedido: PedidoResumo | null }
 export interface Sala { areas: { id: string; nome: string; mesas: MesaSala[] }[]; balcao: PedidoResumo[] }
@@ -103,6 +145,8 @@ export interface Pedido extends PedidoResumo {
   facturas: FacturaDoPedido[];
   pagamentos: Pagamento[];
   fechado_em: string | null;
+  /** Pedidos de anulação desta conta à espera do gerente. */
+  anulacoes?: AnulacaoPedida[];
 }
 
 export interface Artigo {
